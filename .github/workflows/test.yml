@@ -71,5 +71,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m "Publish OnePost from ${GITHUB_SHA:0:12}"
           git push origin HEAD:refs/heads/gh-pages
-          # A push authenticated with GITHUB_TOKEN doesn't trigger a Pages build.
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          # GitHub may have already queued a branch build. Only request a
+          # build when the token-authenticated push did not trigger one.
+          sleep 8
+          builds="repos/$GITHUB_REPOSITORY/pages/builds"
+          if [ "$(gh api "$builds/latest" --jq .commit)" != "$(git rev-parse HEAD)" ]; then
+            gh api --method POST "$builds"
+          fi
