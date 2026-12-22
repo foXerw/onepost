@@ -8,10 +8,18 @@ Open [OnePost online](https://foxerw.github.io/onepost/) to start without instal
 
 ### Publish from the browser
 
-1. Choose **连接 GitHub** and enter a [fine-grained access token](https://github.com/settings/personal-access-tokens/new) limited to the target repositories with Contents read and write. The editor contacts only the GitHub API and holds this token in memory until disconnection or reload. Use a trusted copy of the HTML or a trusted HTTPS host.
+1. Choose **连接 GitHub** and enter a [fine-grained access token](https://github.com/settings/personal-access-tokens/new) limited to the target repositories with Contents read and write. The editor contacts only the GitHub API and keeps this token in memory by default. Use a trusted copy of the HTML or a trusted HTTPS host.
 2. Under **管理站点**, select **GitHub 仓库**, enter the repository URL or owner/name and use **检查仓库** to detect its default branch and visibility. Check the path, then save with **应用修改**. Repeat for each site.
 3. Select sites, check their rendered output and uncheck **草稿** when ready. Select **发布到 GitHub**, review all destinations, then choose **一键发布**. This commits directly to each branch. Your own site builds and deploys the result.
-4. If any preflight check fails, the entire batch stops before writing. If some commits fail, retry only those sites. Identical files are skipped. Editing existing files requires this browser's matching version record. Site configuration backups and CLI receipts do not transfer these records. The LifeFolio private draft format is local only.
+4. If any preflight check fails, the entire batch stops before writing. If some commits fail, retry only those sites. Identical files are skipped. Editing existing files requires a matching local or synchronized version record. Site configuration backups and CLI receipts do not transfer these records. The LifeFolio private draft format is local only.
+
+### Optional encrypted workspace
+
+Create an initialized private repository owned by your personal account, separate from all blogs. Allow that repository and the selected blogs on each device's fine-grained token. In **连接 GitHub**, choose **在这台设备加密记住令牌** to remember a token locally and **同步到自己的 GitHub 私有仓库** to synchronize drafts, sites, file versions and publication history. Use a strong, unique passphrase of at least 12 characters. Start on the device that originally published your articles.
+
+On another device enter the same repository and passphrase with its own token. Check **已同步** before switching devices. The optional 15-second idle sync never publishes an article. Simultaneous edits to the same manuscript produce a separate conflict copy. Site and receipt conflicts pause synchronization. Back up before resetting a device. The backup ZIP contains plaintext.
+
+Only the encrypted workspace goes into `onepost.v1.json`. The token is never included. The device and remote archives use separate salts, PBKDF2-SHA256 (600,000 rounds), and AES-256-GCM. Keep the passphrase safe. There is no password recovery. [Detailed instructions in Chinese](SYNC.md).
 
 ### CLI
 

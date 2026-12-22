@@ -9,8 +9,15 @@
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#154838" />
-    <meta name="description" content="OnePost 是一款在浏览器中运行的 Markdown 编辑器。写一篇原稿，预览各站版本，一键提交到多个 GitHub 博客。" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2212%22%20fill%3D%22%23144638%22%2F%3E%3Cpath%20d%3D%22M7%2018%2032%208%2022%2033%2018%2022Z%22%20fill%3D%22%23fff1cf%22%2F%3E%3Cpath%20d%3D%22m18%2022%2014-14-10%2025Z%22%20fill%3D%22%23fa8550%22%2F%3E%3C%2Fsvg%3E" />
+    <meta
+      name="description"
+      content="OnePost 是一款在浏览器中运行的 Markdown 编辑器。写一篇原稿，预览各站版本，一键提交到多个 GitHub 博客。"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2212%22%20fill%3D%22%23144638%22%2F%3E%3Cpath%20d%3D%22M7%2018%2032%208%2022%2033%2018%2022Z%22%20fill%3D%22%23fff1cf%22%2F%3E%3Cpath%20d%3D%22m18%2022%2014-14-10%2025Z%22%20fill%3D%22%23fa8550%22%2F%3E%3C%2Fsvg%3E"
+    />
     <title>OnePost · Markdown 一稿多发</title>
     <style>
       __STYLES__
@@ -38,6 +45,20 @@
       </nav>
     </header>
     <main>
+      <div id="workspace" hidden>
+        <div class="row worknav">
+          <button id="libraryButton" class="text" data-icon="library">原稿库</button>
+          <button id="historyButton" class="text" data-icon="history">发布记录</button>
+        </div>
+        <div class="row workstatus">
+          <span id="syncStatus" role="status"></span>
+          <button id="syncNow" data-icon="sync">立即同步</button>
+        </div>
+      </div>
+      <div id="conflictNote" class="hint" hidden>
+        <span>这篇是冲突副本，发布已暂停。请从原稿库核对另一版，再将需要的修改合并到原稿。</span>
+        <button id="resolveCopy">已核对，保留为独立原稿</button>
+      </div>
       <div class="headline">
         <div class="row">
           <h1>发布目标</h1>
@@ -60,6 +81,7 @@
           </div>
           <textarea
             id="source"
+            autocomplete="off"
             aria-label="Markdown 原稿"
             spellcheck="false"
             autocorrect="off"
@@ -176,49 +198,122 @@
       </div>
       <div id="connected" hidden>
         <p id="identity"></p>
-        <small>断开会清除此页的令牌，保留站点配置和本机发布记录。</small>
+        <div id="cloudInfo" hidden>
+          <div class="hint">
+            <strong id="cloudName"></strong>
+            <small id="cloudSummary"></small>
+            <label class="choice"
+              ><input id="toggleAuto" type="checkbox" />停笔 15 秒后自动同步</label
+            >
+          </div>
+          <div class="row wrap">
+            <button class="text" id="backup">导出本机备份</button>
+            <button class="text" id="restore">重新取回云端版本</button>
+          </div>
+        </div>
+        <small id="credentialState"></small>
+        <div class="row wrap">
+          <button id="changeToken">更换令牌</button>
+          <button id="configureCloud">设置加密与同步</button>
+          <button id="forgetToken" class="text">不再记住令牌</button>
+        </div>
+        <p id="deviceError" role="alert"></p>
         <div class="bottom">
           <button id="disconnect" class="danger">断开连接</button>
-          <button id="changeToken">更换令牌</button>
+          <button class="primary" id="lockVault" data-icon="lock">锁定</button>
         </div>
       </div>
       <form id="auth" autocomplete="off">
-        <p>使用细粒度访问令牌连接你的博客仓库。</p>
-        <div class="hint">
+        <div id="tokenHelp">
+          <small>使用细粒度令牌。只选需要的博客及私有同步仓库，授予 Contents 读写权限。</small>
           <a
             href="https://github.com/settings/personal-access-tokens/new"
             target="_blank"
             rel="noopener noreferrer"
-            >在 GitHub 创建令牌 ↗</a
+            >创建令牌 ↗</a
           >
-          <ol>
-            <li>选择 <b>Only select repositories</b>，只授权要发布的仓库。</li>
-            <li>
-              在 Repository permissions 中把 <b>Contents</b> 设为
-              <b>Read and write</b>，并设置有效期。
-            </li>
-          </ol>
         </div>
-        <label
+        <label id="tokenLabel"
           >细粒度令牌<input
             id="token"
             type="password"
             placeholder="github_pat_…"
             autocomplete="off"
             spellcheck="false"
-            required
             maxlength="275"
         /></label>
-        <small
-          >浏览器直连
-          api.github.com。令牌只留在当前页面内存中，刷新后需重新连接。请只在可信页面输入。</small
+        <label id="replaceChoice" class="choice" hidden
+          ><input id="rememberNew" type="checkbox" />在这台设备加密记住新令牌</label
         >
+        <div id="options">
+          <label class="choice"
+            ><input id="remember" type="checkbox" />在这台设备加密记住令牌</label
+          >
+          <label class="choice"
+            ><input id="enableSync" type="checkbox" />同步到自己的 GitHub 私有仓库</label
+          >
+        </div>
+        <div id="repoFields" class="hint" hidden>
+          <label
+            >私有仓库<input
+              id="syncRepo"
+              spellcheck="false"
+              placeholder="用户名/onepost-data"
+              autocomplete="off"
+          /></label>
+          <small
+            >请用个人账号
+            <a
+              href="https://github.com/new?name=onepost-data"
+              target="_blank"
+              rel="noopener noreferrer"
+              >新建独立私有仓库 ↗</a
+            >，选择 Private 并添加 README。另一台设备请填写同一仓库。</small
+          >
+          <label class="choice"
+            ><input id="autoSync" type="checkbox" checked />停笔 15 秒后自动同步</label
+          >
+          <small>同步原稿、站点和发布记录。解锁时检查云端，发布后同步。不会自动发文。</small>
+        </div>
+        <div id="passFields" hidden>
+          <label
+            >加密口令<input
+              id="passphrase"
+              type="password"
+              autocomplete="off"
+              maxlength="256"
+              placeholder="至少 12 个字符，独立于 GitHub 密码"
+          /></label>
+          <label id="confirmLabel"
+            >再次输入口令<input id="repeatPass" type="password" autocomplete="off" maxlength="256"
+          /></label>
+          <small id="passHint">各设备使用相同口令。令牌只加密留在本机，口令无法找回。</small>
+        </div>
+        <small id="privacy">浏览器直连 GitHub。默认仅当前页面使用令牌。</small>
         <p id="authError" role="alert"></p>
+        <div class="row wrap" id="lockedActions" hidden>
+          <button type="button" class="text" id="useNewToken">使用新令牌</button>
+          <button type="button" class="text" id="offline">离线解锁</button>
+          <button type="button" class="text danger" id="erase">清除此设备配对</button>
+        </div>
         <div class="bottom">
           <button type="button" class="close text">取消</button>
           <button type="submit" class="primary" id="authorize">验证并连接</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="library" aria-labelledby="libraryTitle">
+      <div class="top">
+        <h2 id="libraryTitle">原稿库</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <input id="findEntry" type="search" aria-label="搜索原稿或发布记录" autocomplete="off" />
+      <div id="entries"></div>
+      <p id="noEntries" hidden>没有匹配的结果。</p>
+      <div id="libraryTools" class="bottom">
+        <small>也可用「打开原稿」添加本地文件</small
+        ><button class="primary" id="newDraft" data-icon="add">新建原稿</button>
+      </div>
     </dialog>
     <dialog id="release" aria-labelledby="releaseTitle">
       <div class="top">
@@ -239,7 +334,10 @@
         <h2 id="guideTitle">怎样发布到博客？</h2>
         <button class="close text" aria-label="关闭">×</button>
       </div>
-      <p>1. 点「连接 GitHub」，创建一枚只授权目标仓库的细粒度令牌，验证账号。</p>
+      <p>
+        1. 点「连接
+        GitHub」并验证细粒度令牌。可勾选加密记住令牌、同步私有仓库。换设备时用同一仓库和口令。
+      </p>
       <p>
         2. 点「管理站点」或「添加站点」，将发布方式改为 GitHub
         仓库，填入仓库名，点「检查仓库」自动获取默认分支和可见性。核对格式、路径后应用修改。

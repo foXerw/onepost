@@ -11,6 +11,8 @@ import {
 } from '../index.mjs'
 import { setDraft } from '../article.mjs'
 import { validateDestination } from '../publishers/github-shared.mjs'
+import { accountUI, localReceipts } from './account.mjs'
+import { draftID } from './vault.mjs'
 import { publishingUI, repositoryName } from './publish.mjs'
 import defaults from '../../onepost.json'
 import sample from '../../article.md'
@@ -53,6 +55,9 @@ const drawings = {
   send: 'M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3',
   github:
     'M9 21v-3c-3 1-4-1-4.5-2M15 21v-3.5c0-1-.2-1.5-.8-2 3-.35 5.8-1.5 5.8-6 0-1.2-.45-2.3-1.25-3.15.2-.7.25-1.8-.15-3.15-1.4-.05-2.85.85-3.55 1.3a12 12 0 0 0-6.1 0C8.2 4.05 6.8 3.15 5.4 3.2c-.4 1.35-.35 2.45-.15 3.15A4.5 4.5 0 0 0 4 9.5c0 4.5 2.8 5.65 5.8 6-.6.5-.8 1-.8 2V21',
+  library: 'M3 4h4v16H3zM10 4h3v16h-3zM15 5l4-1 3 15-4 1z',
+  history: 'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2',
+  sync: 'M3 11a9 9 0 0 1 15-5l3 3M21 4v5h-5m5 4a9 9 0 0 1-15 5l-3-3m0 5v-5h5',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
 }
 document.querySelectorAll('[data-icon]').forEach((n) => addIcon(n, drawings[n.dataset.icon]))
@@ -80,7 +85,12 @@ let cfg = structuredClone(defaults),
   article,
   raw = false,
   dirty = false,
-  configDirty = false
+  configDirty = false,
+  account
+function edited(fresh = false) {
+  if (account?.paired) account.edit(fresh)
+  dirty = !account?.paired
+}
 const name = (id) => cfg.sites[id].label || id
 const button = (label, handler) => {
   const b = el('button', label)
@@ -114,7 +124,7 @@ function channels() {
         const ids = Array.from(document.querySelectorAll('#sites input:checked'), (n) => n.value)
         source.value = retarget(source.value, ids)
         if (box.checked) selected = id
-        dirty = true
+        edited()
         update()
       } catch (e) {
         update()
@@ -232,7 +242,7 @@ $('export').onclick = () => {
 }
 $('draft').onchange = () => {
   source.value = setDraft(source.value, $('draft').checked)
-  dirty = true
+  edited()
   update()
 }
 $('mode').onclick = () => {
@@ -280,6 +290,7 @@ $('file').onchange = async (ev) => {
     body = body.replace(/^---[ \t]*\n/, '---\nslug: ' + slug + '\n')
   }
   source.value = body
+  if (account.paired) edited(true)
   dirty = false
   update()
 }
@@ -341,7 +352,7 @@ function manage(id) {
   modal.scrollTop = 0
 }
 const configKey = 'onepost.sites.v1'
-function replaceConfig(next, save) {
+function checkConfig(next) {
   validateConfig(next)
   if (next.plugins?.length) throw Error('外部 JS 插件只在命令行加载。此页面不运行第三方脚本。')
   for (const [id, s] of Object.entries(next.sites)) {
@@ -356,9 +367,14 @@ function replaceConfig(next, save) {
   const json = JSON.stringify(next)
   if (/(?:github_pat_|gh[pousr]_)[a-z0-9_]{20,}/i.test(json))
     throw Error('配置中疑似包含令牌，请检查后重试。')
+}
+function replaceConfig(next, save) {
+  checkConfig(next)
+  const cloud = save && account?.settings(next.sites)
   cfg = next
   configDirty = false
-  if (save) {
+  if (save && !cloud) {
+    const json = JSON.stringify(next)
     try {
       localStorage.setItem(configKey, json)
     } catch {
@@ -415,7 +431,7 @@ $('remove').onclick = () => {
       source.value,
       article.targets.filter((t) => t !== id),
     )
-    dirty = true
+    edited()
   }
   replaceConfig(next, true)
   modal.close()
@@ -455,7 +471,40 @@ try {
 } catch {
   $('storageNote').textContent = '未能读取本机配置。请检查浏览器存储或导入配置备份。'
 }
+const initialSource = source.value
+const hasOriginal = () => source.value !== initialSource
+account = accountUI({
+  $,
+  el,
+  button,
+  download,
+  editor: {
+    checkConfig,
+    hasOriginal,
+    source: () => source.value,
+    initial: () => ({
+      version: 1,
+      sites: cfg.sites,
+      receipts: localReceipts(),
+      history: {},
+      drafts: hasOriginal() ? { [draftID()]: { source: source.value, modified: Date.now() } } : {},
+    }),
+    install(sites, original) {
+      const content =
+        original ??
+        retarget(
+          sample,
+          parseArticle(sample).targets.filter((t) => Object.hasOwn(sites, t)),
+        )
+      if (source.value !== content) source.value = content
+      replaceConfig({ version: 1, sites }, false)
+      dirty = false
+      $('storageNote').textContent = '工作区已在本机加密。换设备前请确认同步完成。'
+    },
+  },
+})
 publishingUI({
+  account,
   $,
   el,
   button,
@@ -474,7 +523,7 @@ publishingUI({
   },
 })
 source.oninput = () => {
-  dirty = true
+  edited()
   update()
 }
 window.addEventListener('beforeunload', (e) => {

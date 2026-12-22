@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://foxerw.github.io/onepost/"><strong>打开在线编辑器</strong></a> ·
   <a href="https://github.com/foXerw/onepost/archive/refs/heads/main.zip">下载编辑器和源码</a> ·
+  <a href="docs/SYNC.md">跨设备同步</a> ·
   <a href="docs/GITHUB.md">网页发布</a> ·
   <a href="docs/PLUGINS.md">插件开发</a> ·
   <a href="docs/CONFIG.md">配置手册</a> ·
@@ -17,14 +18,26 @@ OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里�
 
 直接打开 [OnePost 在线版](https://foxerw.github.io/onepost/)，即可写作、预览和发布。也可以下载[独立网页](https://github.com/foXerw/onepost/raw/refs/heads/main/OnePost.html)或解压[项目 ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip)，用浏览器打开 `OnePost.html`。下载后可离线编辑、预览和导出。发布到 GitHub 需要联网，无需安装 Node.js、Git 或命令行工具。
 
-1. **连接 GitHub**。使用[细粒度令牌](https://github.com/settings/personal-access-tokens/new)，仅选择要发布的仓库，为 Contents 授予读写权限。
+1. **连接 GitHub**。使用[细粒度令牌](https://github.com/settings/personal-access-tokens/new)，只授权博客仓库及可选的私有同步仓库，为 Contents 授予读写权限。
 2. **管理站点**。选择已有站点或添加站点，发布方式选「GitHub 仓库」。填写仓库名或网址，点「检查仓库」读取默认分支和可见性。核对输出路径，点「应用修改」。
 3. **写作与预览**。点「打开原稿」载入 Markdown，补齐文章信息。勾选本次的站点，点「看源码」逐站核对，完成后取消「草稿」。
 4. **发布到 GitHub**。核对仓库、分支、文件路径和公开范围，点「一键发布」。各站单独显示提交结果和链接。发生部分失败时可以只重试失败站点。
 
 <img src="docs/publish.png" alt="在发布前核对两个 GitHub 仓库与各自的文件路径" width="760">
 
-浏览器直接请求 GitHub API。令牌只保留在当前页面内存中。站点配置与已提交文件的版本记录保存在本机，离开前请单独保存原稿。了解[权限、更新保护和常见问题](docs/GITHUB.md)。
+浏览器直接请求 GitHub API。默认仅当前页面使用令牌，原稿请自行保存。了解[权限、更新保护和常见问题](docs/GITHUB.md)。
+
+## 在电脑上写，在手机上接着发布
+
+打开「连接 GitHub」，按需勾选「在这台设备加密记住令牌」和「同步到自己的 GitHub 私有仓库」。各设备首次授权后，用同一个加密口令解锁。电脑和手机可以分别使用自己的访问令牌。
+
+- 原稿库、站点配置、文件版本与发布记录会在浏览器中加密，再同步到个人私有仓库。令牌仅在本机加密保存。
+- 可以手动同步，或选择停笔 15 秒后自动同步。发布仍需自己确认。
+- 同一篇文章出现并发修改时，保留冲突副本。切换设备前请确认显示「已同步」。
+
+[首次设置、换设备与恢复指南](docs/SYNC.md)
+
+![OnePost 加密工作区](docs/workspace.png)
 
 <details><summary>查看站点配置与手机界面</summary>
 

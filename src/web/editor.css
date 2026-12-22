@@ -892,3 +892,199 @@ details label {
     font-size: 13px;
   }
 }
+
+/* Encrypted workspace */
+#workspace {
+  background: #ecf3ed;
+  border: 1px solid #d7e5da;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  border-radius: 14px;
+  margin-bottom: 19px;
+  gap: 12px;
+}
+.workstatus {
+  min-width: 0;
+  justify-content: space-between;
+}
+#syncNow {
+  padding: 5px 12px;
+  color: var(--green);
+}
+#syncStatus {
+  font-size: 13px;
+  color: #456251;
+  overflow-wrap: anywhere;
+}
+#syncStatus.error,
+#deviceError,
+#authError {
+  color: #a03920;
+}
+#deviceError:empty {
+  display: none;
+}
+#conflictNote {
+  margin-bottom: 16px;
+  background: #fff5e9;
+  border-color: #f0d6c5;
+  font-size: 14px;
+}
+#options,
+#passFields,
+#tokenHelp,
+#cloudInfo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+#tokenHelp {
+  font-size: 14px;
+  gap: 4px;
+}
+#options {
+  padding-block: 5px;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+}
+.choice input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #186147;
+  flex: none;
+}
+#cloudInfo .wrap {
+  gap: 5px;
+}
+#connection form {
+  gap: 13px;
+}
+#entries {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+#entries .entry {
+  background: #f8faf7;
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px 15px;
+  font-size: 14px;
+  text-align: left;
+  justify-content: stretch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#entries .entry[aria-current='true'] {
+  background: #eef8f0;
+  border-color: #7caf91;
+}
+#entries button.entry:hover {
+  border-color: #59856d;
+}
+#entries .entry strong {
+  font-size: 15px;
+}
+#libraryTools small {
+  max-width: 58%;
+}
+#connected .row button {
+  font-size: 13px;
+  padding-inline: 10px;
+}
+@media (max-width: 750px) {
+  #workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 10px 12px;
+    margin-bottom: 15px;
+  }
+  .worknav {
+    justify-content: space-between;
+  }
+  .worknav .text {
+    padding: 3px;
+  }
+  .workstatus {
+    border-top: 1px solid #d5e2d6;
+    padding-top: 8px;
+  }
+  #syncStatus {
+    font-size: 12px;
+  }
+  #syncNow {
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+  #libraryTools button {
+    padding-inline: 12px;
+  }
+  .choice input {
+    padding: 0;
+  }
+}
+#connection .bottom {
+  position: sticky;
+  bottom: -1px;
+  background: white;
+  z-index: 1;
+  padding-bottom: 4px;
+}
+#lockedActions {
+  gap: 4px;
+}
+#lockedActions button {
+  font-size: 13px;
+}
+#lockedActions .danger {
+  color: #a33f22;
+}
+#connection #passHint {
+  line-height: 1.55;
+}
+#connection[aria-busy='true'] {
+  cursor: progress;
+}
+@media (max-width: 480px) {
+  #connection form {
+    gap: 10px;
+  }
+  #repoFields {
+    gap: 6px;
+  }
+  #connection .top {
+    margin-bottom: 10px;
+  }
+  #connection .bottom {
+    padding-top: 10px;
+  }
+  .choice {
+    font-size: 13px;
+  }
+}
+
+#findEntry {
+  width: 100%;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 16px;
+  margin-bottom: 14px;
+}
+#noEntries {
+  color: var(--muted);
+  padding-bottom: 15px;
+}

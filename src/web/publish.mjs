@@ -1,23 +1,5 @@
-import { connect, publishBatch } from './github.mjs'
+import { publishBatch } from './github.mjs'
 import { validateRepo } from '../publishers/github-shared.mjs'
-
-const receipts = {
-  get(key) {
-    try {
-      return localStorage.getItem('onepost.sha.v1.' + key)
-    } catch {
-      throw Error('无法读取发布记录。请允许本站使用浏览器存储后重试')
-    }
-  },
-  set(key, sha) {
-    try {
-      localStorage.setItem('onepost.sha.v1.' + key, sha)
-      return true
-    } catch {
-      return false
-    }
-  },
-}
 
 export const repositoryName = (text) =>
   validateRepo(
@@ -28,81 +10,12 @@ export const repositoryName = (text) =>
       .replace(/\.git$/i, ''),
   )
 
-export function publishingUI({ $, el, button, manage, snapshot }) {
-  let session,
-    busy = false,
-    loginAttempt = 0
-  const account = $('connection')
+export function publishingUI({ $, el, button, manage, snapshot, account }) {
+  let busy = false
   const release = $('release')
-
-  function accountView() {
-    $('accountLabel').textContent = session ? '@' + session.login : '连接 GitHub'
-    $('account').classList.toggle('connected', !!session)
-    $('identity').textContent = session ? '已连接 @' + session.login : ''
-    $('auth').hidden = !!session
-    $('connected').hidden = !session
-    $('authError').textContent = ''
-    $('token').value = ''
-  }
-  function signIn() {
-    if (!window.isSecureContext && location.protocol !== 'file:') {
-      alert('连接 GitHub 请用可信的 HTTPS 页面或下载的独立 HTML。')
-      return
-    }
-    accountView()
-    account.showModal()
-    if (!session) $('token').focus()
-  }
-  $('account').onclick = signIn
-  $('changeToken').onclick = () => {
-    $('auth').hidden = false
-    $('connected').hidden = true
-    $('token').focus()
-  }
-  function forget() {
-    session = undefined
-    accountView()
-    account.close()
-  }
-  $('disconnect').onclick = forget
-  account.onclose = () => {
-    loginAttempt++
-    $('token').value = ''
-    $('authorize').disabled = $('token').disabled = false
-    $('authorize').textContent = '验证并连接'
-  }
-  window.addEventListener('pagehide', forget)
-
-  $('auth').onsubmit = async (event) => {
-    event.preventDefault()
-    if ($('authorize').disabled) return
-    $('authError').textContent = ''
-    $('authorize').disabled = true
-    $('authorize').textContent = '验证中…'
-    const attempt = ++loginAttempt
-    const pending = connect($('token').value.trim())
-    $('token').value = ''
-    $('token').disabled = true
-    try {
-      const next = await pending
-      if (!account.open || attempt !== loginAttempt) return
-      session = next
-      accountView()
-      account.close()
-      if (release.open) review()
-      if ($('settings').open) await detect()
-    } catch (e) {
-      if (attempt === loginAttempt) $('authError').textContent = e.message
-    } finally {
-      if (attempt === loginAttempt) {
-        $('authorize').disabled = $('token').disabled = false
-        $('authorize').textContent = '验证并连接'
-      }
-    }
-  }
-
   async function detect() {
-    if (!session) return signIn()
+    const { session } = account
+    if (!session) return account.signIn(detect)
     const raw = $('repo').value
     const branch = $('branch').value
     const current = session
@@ -112,7 +25,7 @@ export function publishingUI({ $, el, button, manage, snapshot }) {
     try {
       const info = await session.inspect(repositoryName(raw))
       if (
-        current !== session ||
+        current !== account.session ||
         !$('settings').open ||
         $('choose').value !== siteId ||
         $('repo').value !== raw ||
@@ -177,16 +90,25 @@ export function publishingUI({ $, el, button, manage, snapshot }) {
   })
 
   async function send(jobs) {
+    const { session, receipts } = account
     if (busy || !session) return
     const retry = jobs.filter((j) => !['written', 'unchanged'].includes(j.state))
     setBusy(true)
     action.textContent = '发布中…'
     hint.textContent = '正在检查所有目标。请保持页面打开。'
+    let outcome = ''
     try {
+      await account.beforePublish()
       await publishBatch(session, retry, receipts, (job, state, info) => {
         status(job, state, info)
         if (state === 'writing') hint.textContent = '正在逐站提交，请保持页面打开。'
       })
+      if (retry.some((j) => j.state === 'written')) outcome = await account.afterPublish()
+    } catch (e) {
+      hint.textContent = e.message
+      action.textContent = '返回编辑'
+      action.onclick = () => release.close()
+      return
     } finally {
       setBusy(false)
     }
@@ -207,12 +129,14 @@ export function publishingUI({ $, el, button, manage, snapshot }) {
         ' 个，失败 ' +
         failed +
         ' 个。站点上线进度请查看各仓库的部署记录。'
+    hint.textContent += outcome
     action.textContent = blocked ? '重新检查并发布' : failed ? '仅重试失败站点' : '完成'
     action.onclick = blocked || failed ? () => send(jobs) : () => release.close()
   }
 
   function review() {
     if (busy) return
+    const { session } = account
     const { files, cfg, article, error, example } = snapshot()
     $('releaseTitle').textContent = '确认发布'
     $('byline').textContent =
@@ -270,7 +194,12 @@ export function publishingUI({ $, el, button, manage, snapshot }) {
       row.append(note)
       $('destinations').append(row)
     }
-    if (error) {
+    if (account.syncing || account.conflict) {
+      hint.textContent = account.syncing
+        ? '正在同步，请稍后重新核对内容。'
+        : '请先核对原稿库中的冲突副本。'
+      action.hidden = true
+    } else if (error) {
       hint.textContent = error
       action.hidden = true
     } else if (unconfigured.length) {
@@ -279,11 +208,12 @@ export function publishingUI({ $, el, button, manage, snapshot }) {
     } else if (!session) {
       hint.textContent = '连接账号后，核对仓库和路径，再确认发布。'
       action.textContent = '连接 GitHub'
-      action.onclick = signIn
+      action.onclick = () => account.signIn(review)
     } else {
       hint.textContent =
         (example ? '这是内置示例稿。' : '') +
-        '文件会直接提交到以上分支，可能触发部署。私有仓库也可能生成公开网页。'
+        '文件会直接提交到以上分支，可能触发部署。私有仓库也可能生成公开网页。' +
+        (account.paired ? '成功提交后会同步加密工作区。' : '')
       action.textContent = '一键发布 · ' + jobs.length + ' 站'
       action.onclick = () => send(jobs)
     }

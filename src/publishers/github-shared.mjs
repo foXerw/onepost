@@ -49,7 +49,7 @@ export function treeSha(data, branch) {
 }
 
 // A missing path is safe to create only when the tree listing is complete.
-export function fileEntry(tree, path) {
+export function fileEntry(tree, path, maxBytes = 1000000) {
   safePath(path)
   assert(tree.truncated === false && Array.isArray(tree.tree), '无法核对完整仓库目录')
   const parts = path.split('/')
@@ -66,7 +66,7 @@ export function fileEntry(tree, path) {
       entry.mode === '100644' &&
         Number.isSafeInteger(entry.size) &&
         entry.size >= 0 &&
-        entry.size <= 1000000 &&
+        entry.size <= maxBytes &&
         validSha(entry.sha),
       '不会更新非常规文件或超大文件',
     )

@@ -1,3 +1,5 @@
+import { privateRepo } from './private-repo.mjs'
+import { encode64 } from './vault.mjs'
 import { assert } from '../validation.mjs'
 import {
   validateDestination,
@@ -8,14 +10,6 @@ import {
   githubKey,
   validSha,
 } from '../publishers/github-shared.mjs'
-
-function base64(text) {
-  const bytes = new TextEncoder().encode(text)
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 8192)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return btoa(binary)
-}
 
 const problems = {
   401: '令牌无效或已过期，请重新连接 GitHub',
@@ -63,7 +57,8 @@ export async function connect(token) {
     if (error) throw Error(error)
     return data
   }
-  const { login } = await api('user')
+  const user = await api('user')
+  const { login } = user
   assert(typeof login === 'string' && login.trim(), '无法确认 GitHub 账号')
 
   async function inspect(repo, visibility) {
@@ -86,7 +81,7 @@ export async function connect(token) {
     const key = githubKey(id, branch, file.path)
     const before = receipts.get(key)
     const endpoint = root + '/contents/' + file.path.split('/').map(encodeURIComponent).join('/')
-    const content = base64(file.text)
+    const content = encode64(new TextEncoder().encode(file.text))
     if (entry) {
       const remote = await api(endpoint + '?ref=' + ref)
       assert(
@@ -121,12 +116,23 @@ export async function connect(token) {
             result.content?.path === file.path,
           '提交结果待确认，请检查 GitHub',
         )
-        const saved = receipts.set(key, result.content.sha)
+        const saved = await receipts.set(key, result.content.sha, {
+          repo,
+          branch,
+          path: file.path,
+          commit: result.commit.sha,
+          time: Date.now(),
+        })
         return { url: 'https://github.com/' + repo + '/commit/' + result.commit.sha, saved }
       },
     }
   }
-  return { login, inspect, prepare }
+  return {
+    login,
+    inspect,
+    prepare,
+    workspace: (repo, expected) => privateRepo(api, user, repo, expected),
+  }
 }
 
 // Preflight the entire selection, then serialize writes (GitHub Contents API).
