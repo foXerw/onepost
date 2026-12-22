@@ -1,32 +1,41 @@
 <h1 align="center">OnePost</h1>
 <p align="center"><strong>Write once, publish everywhere.</strong></p>
 <p align="center">
-  <a href="https://github.com/foXerw/onepost/archive/refs/heads/main.zip">下载离线版和源码</a> ·
+  <a href="https://github.com/foXerw/onepost/archive/refs/heads/main.zip">下载编辑器和源码</a> ·
+  <a href="docs/GITHUB.md">网页发布</a> ·
   <a href="docs/PLUGINS.md">插件开发</a> ·
   <a href="docs/CONFIG.md">配置手册</a> ·
   <a href="docs/EN.md">English</a>
 </p>
 
-OnePost 是一个本地优先的 Markdown 一稿多发工具。同一份原稿可以在个人博客发布全文，在另一台服务器生成短讯，也可以通过插件交给自建 CMS。文章保留在你自己的目录里。
+OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里写一篇文章，勾选站点，一次提交到多个 GitHub 仓库。你可以让个人博客收到全文、动态页收到摘要，也可以离线导出或通过插件接入自建 CMS。
 
 ![OnePost 离线编辑器，左侧是 Markdown 原稿，右侧是当前站点的内容预览](docs/editor.png)
 
-## 先试一篇文章
+## 从浏览器发布到 GitHub
 
-解压[项目 ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip)，用浏览器打开 `OnePost.html`。无需注册、安装依赖或连接网络。
+下载[独立网页](https://github.com/foXerw/onepost/raw/refs/heads/main/OnePost.html)或解压[项目 ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip)，用浏览器打开 `OnePost.html`。编辑、预览、导出都可离线完成。发布到 GitHub 需要联网，无需安装 Node.js、Git 或命令行工具。
 
-1. 用内置示例试写，或点「打开原稿」载入 Markdown。普通 Markdown 会补上草稿模板。
-2. 点「添加站点」，选择格式，设置输出路径和字段映射。例如把原稿的 `summary` 映射成博客要求的 `excerpt`。一个格式可以配置多个站点。
-3. 勾选发布目标，切换站点查看内容和源码。确认后将 `draft` 设为 `false`，点「导出分发包」。ZIP 里的文件按站点分目录。
-4. 离开前分别保存原稿和配置。下次通过「管理站点 → 导入配置」加载保存的 JSON。离线页面不会保存编辑历史或自动上传。
+1. **连接 GitHub**。使用[细粒度令牌](https://github.com/settings/personal-access-tokens/new)，仅选择要发布的仓库，为 Contents 授予读写权限。
+2. **管理站点**。选择已有站点或添加站点，发布方式选「GitHub 仓库」。填写仓库名或网址，点「检查仓库」读取默认分支和可见性。核对输出路径，点「应用修改」。
+3. **写作与预览**。点「打开原稿」载入 Markdown，补齐文章信息。勾选本次的站点，点「看源码」逐站核对，完成后取消「草稿」。
+4. **发布到 GitHub**。核对仓库、分支、文件路径和公开范围，点「一键发布」。各站单独显示提交结果和链接。发生部分失败时可以只重试失败站点。
+
+<img src="docs/publish.png" alt="在发布前核对两个 GitHub 仓库与各自的文件路径" width="760">
+
+浏览器直接请求 GitHub API。令牌只保留在当前页面内存中。站点配置与已提交文件的版本记录保存在本机，离开前请单独保存原稿。了解[权限、更新保护和常见问题](docs/GITHUB.md)。
 
 <details><summary>查看站点配置与手机界面</summary>
 
-<img src="docs/add-site.png" alt="配置自定义站点" width="340"> <img src="docs/mobile.png" alt="移动端编辑器" width="340">
+<img src="docs/add-site.png" alt="设置 GitHub 仓库" width="480"> <img src="docs/mobile.png" alt="手机发布界面" width="240">
 
 </details>
 
-## 让两个博客共用一份 Markdown
+## 离线导出
+
+打开内置示例或自己的文章。选择站点后可以在「管理站点」自定义格式、字段映射和输出路径。确认内容并取消草稿状态后，点「导出 ZIP」即可按站点分目录下载，不会向仓库提交文件。通过「导出配置」备份所有站点，下次可以在另一台设备导入。
+
+## 命令行示例 · 让两个博客共用一份 Markdown
 
 把项目中的 [examples/sites](examples/sites) 当作起点。站点名称由你决定，原稿只引用配置中的标识符。
 
@@ -68,11 +77,11 @@ node onepost.cjs examples/sites/article.md --config examples/sites/onepost.json 
 | Astro、Hugo、Jekyll、Hexo | 从内置预设开始，按主题调整目录和字段 |
 | 其他 Markdown 博客或 JSON 数据源 | 在编辑器或 [JSON 配置](examples/sites/onepost.json) 里设置路径和字段映射 |
 | 本地仓库、挂载的内容目录 | 配置 `folder` 发布器，指定目标目录 |
-| GitHub 上的博客 | 使用 [GitHub 示例](examples/sites/github.example.json) 设置仓库、分支及可见性，使用 GitHub CLI 授权 |
+| GitHub 上的博客 | 在[网页中配置](docs/GITHUB.md)，也可使用 [CLI 配置样例](examples/sites/github.example.json) |
 | 自建 API 或特殊文件格式 | 通过 [插件 API v1](docs/PLUGINS.md) 接入，可用本地 JS 文件或已安装的 npm 插件包 |
 | 早期原型中的四个站点 | 使用[兼容配置](examples/legacy/onepost.json)，详见[迁移说明](docs/CONFIG.md#旧原型迁移) |
 
-`format` 决定生成什么，`publish` 决定文件送到哪里。两者可以独立组合。项目根目录的示例只提供预览与导出，真实发布必须显式指定 `--config` 与 `--publish`。GitHub 提交成功后还需由站点自己的构建流程完成上线。
+`format` 决定生成什么，`publish` 决定文件送到哪里。两者可以独立组合。项目根目录的示例默认仅预览与导出。命令行发布必须显式指定 `--config` 与 `--publish`。GitHub 提交成功后还需由站点自己的构建流程完成上线。
 
 ## 插件示例
 

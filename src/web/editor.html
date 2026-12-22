@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-__HASH__'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"
     />
     <title>OnePost · Markdown 一稿多发</title>
     <style>
@@ -22,10 +22,14 @@
             <path d="m18 22 14-14-10 25Z" fill="#fa8550" /></svg
           >OnePost<span>一稿多发</span>
         </div>
+        <button class="account" id="account" data-icon="github">
+          <span id="accountLabel">连接 GitHub</span>
+        </button>
         <div class="actions">
           <button id="open" data-icon="open">打开原稿</button
           ><button id="save" data-icon="save">保存原稿</button
-          ><button class="primary" id="export" data-icon="box">导出分发包</button>
+          ><button id="export" data-icon="box">导出 ZIP</button>
+          <button class="primary" id="publish" data-icon="send">发布到 GitHub</button>
         </div>
       </nav>
     </header>
@@ -44,7 +48,11 @@
       <div class="panes">
         <section>
           <div class="bar">
-            <strong class="row" data-icon="pen">Markdown 原稿</strong><small id="stats"></small>
+            <strong class="row" data-icon="pen">Markdown 原稿</strong>
+            <div class="row">
+              <small id="stats"></small
+              ><label class="draft"><input type="checkbox" id="draft" />草稿</label>
+            </div>
           </div>
           <textarea
             id="source"
@@ -65,7 +73,7 @@
       </div>
       <footer>
         <span class="row" data-icon="lock"
-          >仅在本机处理，导出不会上传或发布。离开前请保存原稿与配置。</span
+          ><span id="storageNote">原稿仅在本页编辑，离开前请保存。站点配置保存在本机。</span></span
         >
         <button class="text" id="guide">怎样发布到博客？</button>
       </footer>
@@ -90,28 +98,65 @@
               placeholder="my-blog"
           /></label>
         </div>
-        <label>文章格式<select id="format"></select></label>
+        <div class="pair">
+          <label>文章格式<select id="format"></select></label>
+          <label
+            >发布方式<select id="delivery">
+              <option value="export">仅导出 ZIP</option>
+              <option value="github">GitHub 仓库</option>
+              <option value="keep" hidden>保留原发布器</option>
+            </select></label
+          >
+        </div>
+        <div id="remote" hidden>
+          <div class="row repo-row">
+            <label
+              >GitHub 仓库<input
+                id="repo"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="owner/repo 或仓库网址"
+            /></label>
+            <button type="button" id="detect">检查仓库</button>
+          </div>
+          <div class="pair">
+            <label
+              >目标分支<input id="branch" placeholder="main" spellcheck="false" autocomplete="off"
+            /></label>
+            <label
+              >仓库可见性<select id="visibility">
+                <option value="">请选择</option>
+                <option value="private">私有</option>
+                <option value="public">公开</option>
+              </select></label
+            >
+          </div>
+          <small id="repoNote" role="status"></small>
+        </div>
         <label id="pattern">输出路径<input id="template" placeholder="posts/{slug}.md" /></label>
-        <label id="mapping"
-          >字段映射 · 左边是博客字段，右边是原稿字段<textarea
-            id="fields"
-            spellcheck="false"
-            rows="5"
-          ></textarea>
-        </label>
-        <label id="modeLabel"
-          >正文<select id="body">
-            <option value="body">保留 Markdown 全文</option>
-            <option value="summary">只使用摘要</option>
-          </select></label
-        >
+        <details id="advanced">
+          <summary>自定义字段与正文</summary>
+          <label id="mapping"
+            >字段映射 · 左边是博客字段，右边是原稿字段<textarea
+              id="fields"
+              spellcheck="false"
+              rows="5"
+            ></textarea>
+          </label>
+          <label id="modeLabel"
+            >正文<select id="body">
+              <option value="body">保留 Markdown 全文</option>
+              <option value="summary">只使用摘要</option>
+            </select></label
+          >
+        </details>
         <p id="publisher"></p>
         <div class="row wrap">
           <button class="text" type="button" id="loadConfig">导入配置</button
-          ><button class="text" type="button" id="saveConfig">保存配置</button
+          ><button class="text" type="button" id="saveConfig">导出配置</button
           ><button class="text" type="button" id="resetConfig">恢复默认</button>
         </div>
-        <small>导入和保存针对整套配置。编辑单个站点后，先应用修改。离线版不执行外部脚本。</small>
+        <small>导入会替换所有站点。应用修改后可导出整套配置，令牌不会写入配置。</small>
         <input type="file" hidden accept=".json,application/json" id="cfgFile" />
         <p role="alert" id="issue"></p>
         <div class="bottom">
@@ -120,27 +165,91 @@
         </div>
       </form>
     </dialog>
+    <dialog id="connection" aria-labelledby="connectionTitle">
+      <div class="top">
+        <h2 id="connectionTitle" class="row" data-icon="github">连接 GitHub</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <div id="connected" hidden>
+        <p id="identity"></p>
+        <small>断开会清除此页的令牌，保留站点配置和本机发布记录。</small>
+        <div class="bottom">
+          <button id="disconnect" class="danger">断开连接</button>
+          <button id="changeToken">更换令牌</button>
+        </div>
+      </div>
+      <form id="auth" autocomplete="off">
+        <p>使用细粒度访问令牌连接你的博客仓库。</p>
+        <div class="hint">
+          <a
+            href="https://github.com/settings/personal-access-tokens/new"
+            target="_blank"
+            rel="noopener noreferrer"
+            >在 GitHub 创建令牌 ↗</a
+          >
+          <ol>
+            <li>选择 <b>Only select repositories</b>，只授权要发布的仓库。</li>
+            <li>
+              在 Repository permissions 中把 <b>Contents</b> 设为
+              <b>Read and write</b>，并设置有效期。
+            </li>
+          </ol>
+        </div>
+        <label
+          >细粒度令牌<input
+            id="token"
+            type="password"
+            placeholder="github_pat_…"
+            autocomplete="off"
+            spellcheck="false"
+            required
+            maxlength="275"
+        /></label>
+        <small
+          >浏览器直连
+          api.github.com。令牌只留在当前页面内存中，刷新后需重新连接。请只在可信页面输入。</small
+        >
+        <p id="authError" role="alert"></p>
+        <div class="bottom">
+          <button type="button" class="close text">取消</button>
+          <button type="submit" class="primary" id="authorize">验证并连接</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="release" aria-labelledby="releaseTitle">
+      <div class="top">
+        <h2 id="releaseTitle">确认发布</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <div class="release-meta" id="byline"></div>
+      <h3 id="postTitle"></h3>
+      <div id="destinations"></div>
+      <div id="outcome" role="status" aria-live="polite"></div>
+      <div class="bottom">
+        <button class="close text" id="back">返回编辑</button>
+        <button id="send" class="primary"></button>
+      </div>
+    </dialog>
     <dialog id="help" aria-labelledby="guideTitle">
       <div class="top">
         <h2 id="guideTitle">怎样发布到博客？</h2>
         <button class="close text" aria-label="关闭">×</button>
       </div>
+      <p>1. 点「连接 GitHub」，创建一枚只授权目标仓库的细粒度令牌，验证账号。</p>
       <p>
-        在「管理站点」设置格式、路径和字段。勾选目标，切换右侧的「源码」检查最终文件。导出的 ZIP
-        按站点标识符分目录。
+        2. 点「管理站点」或「添加站点」，将发布方式改为 GitHub
+        仓库，填入仓库名，点「检查仓库」自动获取默认分支和可见性。核对格式、路径后应用修改。
       </p>
       <p>
-        双击 HTML 只会在本机生成文件。需要自动分发时，保存原稿和配置，再用随项目提供的命令行工具。
-      </p>
-      <pre>node onepost.cjs article.md --config onepost.json --show</pre>
-      <p>
-        在配置的目标站点中添加 <code>publish</code> 对象，选择文件夹、GitHub
-        或已审查的发布器。确认内容后把 <code>--show</code> 改为 <code>--publish</code> 执行发布。
+        3. 打开原稿，填写标题、日期、摘要和
+        slug，选好站点，取消「草稿」。在「看源码」中核对各站将收到的内容。
       </p>
       <p>
-        使用独立 JS 插件时，请参阅安装包里的
-        <code>docs/PLUGINS.md</code>。不要在文章或配置里存放令牌。
+        4. 点「发布到
+        GitHub」，核对仓库与公开范围后一次提交。站点是否上线取决于各仓库的构建流程。提交会保留在 Git
+        历史中。
       </p>
+      <p>仍可直接导出 ZIP。LifeFolio 私人草稿仅可本地导出。文件夹和第三方插件发布请用命令行。</p>
     </dialog>
     <script>
       __SCRIPT__

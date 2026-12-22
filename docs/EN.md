@@ -1,10 +1,19 @@
 # OnePost
 
-Write a Markdown article once. Route the full text, a short summary, or a custom payload to different destinations. The editor runs locally. The CLI can write to folders, commit to GitHub, or use your own plugins.
+Write a Markdown article once. Route the full text, a short summary, or a custom payload to different destinations. The editor runs locally and can commit directly to multiple GitHub repositories. The CLI can write to folders, commit to GitHub, or use your own plugins.
 
 ## Quick start
 
-Download the [repository ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip) and open `OnePost.html`. The editor currently uses Chinese labels. Choose destinations at the top, inspect the generated text with **看源码**, and select **导出分发包** to download a ZIP. Save your source and configuration separately. The browser never publishes to a remote service.
+Download the [repository ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip) and open `OnePost.html`. The editor currently uses Chinese labels. Choose destinations at the top, inspect the generated text with **看源码**, and select **导出 ZIP** to download a ZIP. Save your source before leaving. Site settings and file version receipts stay in browser storage.
+
+### Publish from the browser
+
+1. Choose **连接 GitHub** and enter a [fine-grained access token](https://github.com/settings/personal-access-tokens/new) limited to the target repositories with Contents read and write. The editor contacts only the GitHub API and holds this token in memory until disconnection or reload. Use a trusted copy of the HTML or a trusted HTTPS host.
+2. Under **管理站点**, select **GitHub 仓库**, enter the repository URL or owner/name and use **检查仓库** to detect its default branch and visibility. Check the path, then save with **应用修改**. Repeat for each site.
+3. Select sites, check their rendered output and uncheck **草稿** when ready. Select **发布到 GitHub**, review all destinations, then choose **一键发布**. This commits directly to each branch. Your own site builds and deploys the result.
+4. If any preflight check fails, the entire batch stops before writing. If some commits fail, retry only those sites. Identical files are skipped. Editing existing files requires this browser's matching version record. Site configuration backups and CLI receipts do not transfer these records. The LifeFolio private draft format is local only.
+
+### CLI
 
 For the bundled CLI use Node.js 20.19 or later. Try the two-folder example offline.
 
@@ -17,7 +26,7 @@ The [example](../examples/sites/onepost.json) writes a Markdown post and a JSON 
 
 Every post has YAML front matter with `title`, `date`, `slug`, `summary`, `targets` and optional `tags` and `meta`. Set `draft: false` explicitly before exporting or publishing. New sites can reuse Astro, Hugo, Jekyll, Hexo, Markdown or JSON formats. Override `path` and `fields` to match your own schema. Each mapping pairs an output key with an input name, for example `{"excerpt":"summary"}`.
 
-For GitHub, adapt the [config template](../examples/sites/github.example.json) to your repository, branch and visibility. Authenticate locally with `gh`. Only `--publish` commits changes. A commit may trigger your own site’s CI. OnePost does not verify deployment.
+For CLI publishing to GitHub, adapt the [config template](../examples/sites/github.example.json) to your repository, branch and visibility. Authenticate locally with `gh`. Only `--publish` commits changes. A commit may trigger your own site’s CI. OnePost does not verify deployment.
 
 ## Plugin API v1
 

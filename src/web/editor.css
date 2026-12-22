@@ -577,3 +577,318 @@ form textarea {
     grid-template-columns: 1fr;
   }
 }
+
+/* GitHub account, site settings and batch review */
+.account {
+  margin-left: auto;
+  margin-right: 14px;
+  color: var(--green);
+  border-radius: 24px;
+  border-color: transparent;
+  background: #eef3ed;
+}
+.account span {
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account.connected:after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #18845d;
+}
+.brand {
+  flex-shrink: 0;
+}
+.draft {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  gap: 5px;
+  color: #38594e;
+  cursor: pointer;
+}
+.draft input {
+  accent-color: var(--green);
+  margin: 0;
+}
+dialog {
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+dialog a {
+  color: #166348;
+  font-weight: 600;
+  text-decoration: none;
+}
+dialog a:hover {
+  text-decoration: underline;
+}
+#remote,
+.hint {
+  background: #f1f6f0;
+  border: 1px solid #dce7df;
+  padding: 14px;
+  border-radius: 12px;
+  display: grid;
+  gap: 9px;
+}
+#remote select,
+form input,
+form textarea,
+form select,
+form label,
+form {
+  width: 100%;
+  min-width: 0;
+}
+form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.repo-row {
+  align-items: end;
+}
+.repo-row label {
+  flex: 1;
+}
+#detect {
+  color: var(--green);
+  font-weight: 600;
+}
+details {
+  font-size: 14px;
+}
+summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 600;
+}
+details label {
+  margin-top: 9px;
+}
+#authError:not(:empty) {
+  color: #a03920;
+  font-size: 14px;
+}
+#authError:empty,
+.detail:empty {
+  display: none;
+}
+.hint ol {
+  margin: 0;
+  padding-left: 21px;
+}
+.hint li {
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 0 0 4px;
+}
+#connection .top svg {
+  width: 25px;
+  height: 25px;
+}
+#connection .bottom {
+  margin-top: 6px;
+}
+#connected {
+  display: grid;
+  gap: 12px;
+}
+#auth .close.text,
+#back.close.text {
+  font-size: 14px;
+  padding: 8px 0;
+}
+#release {
+  width: min(590px, 95vw);
+}
+#release .top {
+  margin-bottom: 18px;
+}
+.release-meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+#postTitle {
+  font-size: 18px;
+  margin: 2px 0 19px;
+  line-height: 1.5;
+}
+#destinations {
+  display: grid;
+  gap: 10px;
+}
+.destination {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 13px 15px;
+  background: #f9faf7;
+}
+.destination .row {
+  gap: 8px;
+}
+.destination .row > strong {
+  min-width: 0;
+  font-weight: 650;
+}
+.scope,
+.state {
+  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 560;
+}
+.scope {
+  color: #516257;
+  background: #e4ebe5;
+  padding: 0 7px;
+  border-radius: 5px;
+}
+.scope.public {
+  color: #944721;
+  background: #ffead7;
+}
+.state,
+.destination button {
+  margin-left: auto;
+  color: #426554;
+}
+.destination button {
+  padding: 0;
+}
+.target {
+  font-size: 14px;
+  color: #33453d;
+  margin: 5px 0 2px;
+  white-space: pre-wrap;
+}
+.filepath {
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  color: #647168;
+}
+.detail {
+  font-size: 13px;
+  margin-top: 6px;
+}
+[data-state='blocked'],
+[data-state='failed'] {
+  border-color: #ecbfa9;
+  background: #fff9f5;
+}
+:is([data-state='blocked'], [data-state='failed']) :is(.detail, .state) {
+  color: #a43918;
+}
+[data-state='written'] {
+  background: #f1f8f3;
+  border-color: #bfdece;
+}
+#outcome {
+  font-size: 14px;
+  color: #58685f;
+  margin: 16px 0;
+}
+@media (max-width: 985px) {
+  .brand span,
+  .actions svg {
+    display: none;
+  }
+  .actions button,
+  .actions button.primary {
+    padding-inline: 10px;
+  }
+  .account {
+    margin-right: 0;
+    padding-inline: 10px;
+  }
+  .account span {
+    max-width: 100px;
+  }
+}
+@media (max-width: 800px) {
+  nav {
+    flex-wrap: wrap;
+    padding: 13px 0;
+    gap: 14px;
+  }
+  .brand {
+    width: auto;
+  }
+  .actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .actions button,
+  .actions button.primary {
+    flex: 1;
+    font-size: 13px;
+    padding: 8px 5px;
+  }
+  .account {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+}
+@media (max-width: 480px) {
+  #remote,
+  .hint,
+  .destination {
+    padding: 11px;
+  }
+  #detect {
+    padding-inline: 8px;
+  }
+  .account span {
+    max-width: 110px;
+  }
+  #publish {
+    flex: 1.35;
+  }
+  .actions button,
+  .actions button.primary {
+    font-size: 12px;
+    padding: 8px 4px;
+  }
+  #send {
+    padding-inline: 12px;
+  }
+  form input,
+  form textarea,
+  form select {
+    font-size: 16px;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 380px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .actions button,
+  .actions button.primary {
+    padding: 8px 3px;
+    font-size: 11.5px;
+  }
+  .bar strong svg,
+  #stats {
+    display: none;
+  }
+  .brand {
+    font-size: 21px;
+    gap: 6px;
+  }
+  .account span {
+    max-width: 88px;
+  }
+  .repo-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #send {
+    font-size: 13px;
+  }
+}

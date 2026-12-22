@@ -13,6 +13,7 @@
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node test/browser.cjs
+node test/github-browser.cjs
 ```
 
 可以用 `CHROMIUM` 环境变量指定已安装的浏览器。测试在隔离页面中读取本地构建。测试套件不访问真实博客、仓库或令牌。可在临时目录执行 `node onepost.cjs --help` 检查打包结果。

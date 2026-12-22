@@ -9,6 +9,9 @@ import {
   presets,
   checkRelease,
 } from '../index.mjs'
+import { setDraft } from '../article.mjs'
+import { validateDestination } from '../publishers/github-shared.mjs'
+import { publishingUI, repositoryName } from './publish.mjs'
 import defaults from '../../onepost.json'
 import sample from '../../article.md'
 
@@ -47,6 +50,9 @@ const drawings = {
     'M3 7h5m4 0h9M3 17h9m4 0h5M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M12 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   add: 'M12 4v16M4 12h16',
   pen: 'm4 16 12-12 4 4L8 20l-5 1zM14 6l4 4',
+  send: 'M21 3 3 10l8 3 3 8 7-18ZM11 13 21 3',
+  github:
+    'M9 21v-3c-3 1-4-1-4.5-2M15 21v-3.5c0-1-.2-1.5-.8-2 3-.35 5.8-1.5 5.8-6 0-1.2-.45-2.3-1.25-3.15.2-.7.25-1.8-.15-3.15-1.4-.05-2.85.85-3.55 1.3a12 12 0 0 0-6.1 0C8.2 4.05 6.8 3.15 5.4 3.2c-.4 1.35-.35 2.45-.15 3.15A4.5 4.5 0 0 0 4 9.5c0 4.5 2.8 5.65 5.8 6-.6.5-.8 1-.8 2V21',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
 }
 document.querySelectorAll('[data-icon]').forEach((n) => addIcon(n, drawings[n.dataset.icon]))
@@ -91,7 +97,16 @@ function channels() {
     row.style.setProperty('--tint', bg)
     row.style.setProperty('--ink', fg)
     addIcon(row, path)
-    txt.append(el('strong', name(id)), el('small', types[site.format.type] + ' · ' + id))
+    const gh = site.publish?.type === 'github'
+    const detail = gh
+      ? site.publish.repo
+      : site.format.type === 'lifefolio'
+        ? '私人草稿'
+        : site.publish
+          ? '命令行'
+          : '仅导出'
+    txt.append(el('strong', name(id)), el('small', types[site.format.type] + ' · ' + detail))
+    row.title = gh ? site.publish.repo + ' / ' + site.publish.branch : id
     box.type = 'checkbox'
     box.value = id
     box.onchange = () => {
@@ -192,6 +207,8 @@ function update() {
     box.disabled = !article
     box.checked = !!article?.targets.includes(box.value)
   }
+  $('draft').checked = !!article?.draft
+  $('draft').disabled = !article
   $('count').textContent =
     (article?.targets.filter((t) => Object.hasOwn(cfg.sites, t)).length || 0) +
     ' / ' +
@@ -212,6 +229,11 @@ $('export').onclick = () => {
   if ($('export').disabled) return
   const zip = Object.fromEntries(files.map((f) => [f.siteId + '/' + f.path, strToU8(f.text)]))
   download(zipSync(zip), article.slug + '-onepost.zip', 'application/zip')
+}
+$('draft').onchange = () => {
+  source.value = setDraft(source.value, $('draft').checked)
+  dirty = true
+  update()
 }
 $('mode').onclick = () => {
   raw = !raw
@@ -267,11 +289,28 @@ function setFormat(opts) {
   const type = opts.type,
     preset = presets[type]
   $('format').value = type
-  $('mapping').hidden = $('pattern').hidden = !preset
+  $('advanced').hidden = $('mapping').hidden = $('pattern').hidden = !preset
   $('modeLabel').hidden = !preset || type === 'json'
   $('template').value = opts.path ?? preset?.path ?? ''
   $('fields').value = JSON.stringify(opts.fields ?? preset?.fields ?? {}, null, 2)
   $('body').value = opts.body || 'body'
+}
+function deliveryFields() {
+  const isPrivate = $('format').value === 'lifefolio'
+  const selector = $('delivery')
+  selector.querySelector('[value="github"]').disabled = isPrivate
+  if (isPrivate && selector.value === 'github') selector.value = 'export'
+  $('remote').hidden = selector.value !== 'github'
+  $('repoNote').textContent = '检查仓库可自动填写默认分支和可见性。'
+  $('publisher').textContent = isPrivate
+    ? 'LifeFolio 私人草稿只能保存在本地。'
+    : selector.value === 'keep'
+      ? '保留原有发布设置，仅命令行执行。'
+      : ''
+}
+$('delivery').onchange = deliveryFields
+$('repo').oninput = () => {
+  $('repoNote').textContent = '请核对分支与仓库可见性。'
 }
 function showSite(id) {
   $('issue').textContent = ''
@@ -281,10 +320,17 @@ function showSite(id) {
   $('key').readOnly = !!site
   $('label').value = site?.label || id
   $('remove').hidden = !site || Object.keys(cfg.sites).length === 1
-  $('publisher').textContent = site?.publish
-    ? '保留原有 ' + site.publish.type + ' 发布设置，仅命令行执行。'
-    : '仅导出 · 新站点默认不发布'
+  $('settingsTitle').textContent = site ? '管理站点' : '添加站点'
+  $('advanced').open = false
+  const target = site?.publish
+  const github = target?.type === 'github'
+  $('delivery').querySelector('[value="keep"]').hidden = !target || github
+  $('delivery').value = !target ? 'export' : github ? 'github' : 'keep'
+  $('repo').value = github ? target.repo : ''
+  $('branch').value = github ? target.branch : ''
+  $('visibility').value = github ? target.visibility : ''
   setFormat(site?.format || { type: 'markdown' })
+  deliveryFields()
 }
 function manage(id) {
   $('choose').replaceChildren()
@@ -292,16 +338,34 @@ function manage(id) {
   $('choose').add(new Option('＋ 新建站点', ''))
   showSite(id)
   if (!modal.open) modal.showModal()
+  modal.scrollTop = 0
 }
-function replaceConfig(next, modified) {
+const configKey = 'onepost.sites.v1'
+function replaceConfig(next, save) {
   validateConfig(next)
   if (next.plugins?.length) throw Error('外部 JS 插件只在命令行加载。此页面不运行第三方脚本。')
   for (const [id, s] of Object.entries(next.sites)) {
+    if (s.publish?.type === 'github') {
+      const { type, ...options } = s.publish
+      validateDestination(options)
+      if (s.format.type === 'lifefolio') throw Error('LifeFolio 私人草稿不支持远程发布')
+    }
     if (!registry.format(s.format.type)) throw Error('未知的内置格式 ' + s.format.type)
     plan({ ...parseArticle(sample), targets: [id] }, next, registry)
   }
+  const json = JSON.stringify(next)
+  if (/(?:github_pat_|gh[pousr]_)[a-z0-9_]{20,}/i.test(json))
+    throw Error('配置中疑似包含令牌，请检查后重试。')
   cfg = next
-  configDirty = modified
+  configDirty = false
+  if (save) {
+    try {
+      localStorage.setItem(configKey, json)
+    } catch {
+      configDirty = true
+      $('storageNote').textContent = '本机存储不可用，离开前请保存原稿并导出配置。'
+    }
+  }
   channels()
   update()
 }
@@ -309,7 +373,10 @@ $('manage').onclick = () => manage(selected || Object.keys(cfg.sites)[0])
 $('add').onclick = () => manage('')
 $('guide').onclick = () => $('help').showModal()
 document.querySelectorAll('.close').forEach((b) => (b.onclick = () => b.closest('dialog').close()))
-$('format').onchange = () => setFormat({ type: $('format').value })
+$('format').onchange = () => {
+  setFormat({ type: $('format').value })
+  deliveryFields()
+}
 $('choose').onchange = () => showSite($('choose').value)
 $('setup').onsubmit = (e) => {
   e.preventDefault()
@@ -324,6 +391,14 @@ $('setup').onsubmit = (e) => {
       if (type !== 'json') format.body = $('body').value
     }
     const site = { ...cfg.sites[id], label: $('label').value.trim(), format }
+    if ($('delivery').value === 'github') {
+      site.publish = {
+        type: 'github',
+        repo: repositoryName($('repo').value),
+        branch: $('branch').value.trim(),
+        visibility: $('visibility').value,
+      }
+    } else if ($('delivery').value !== 'keep') delete site.publish
     replaceConfig({ ...cfg, sites: { ...cfg.sites, [id]: site } }, true)
     modal.close()
   } catch (e) {
@@ -351,8 +426,8 @@ $('saveConfig').onclick = () => {
 }
 $('loadConfig').onclick = () => $('cfgFile').click()
 function switchConfig(next) {
-  if (configDirty && !confirm('尚有未保存的配置，确认替换当前配置？')) return
-  replaceConfig(next, false)
+  if (!confirm('确认替换本机的整套站点配置？已发布的内容不受影响。')) return
+  replaceConfig(next, true)
   manage(Object.keys(cfg.sites)[0])
 }
 $('resetConfig').onclick = () => switchConfig(structuredClone(defaults))
@@ -368,6 +443,36 @@ $('cfgFile').onchange = async (e) => {
   }
 }
 source.value = sample
+try {
+  const saved = localStorage.getItem(configKey)
+  if (saved) {
+    replaceConfig(JSON.parse(saved), false)
+    source.value = retarget(
+      sample,
+      parseArticle(sample).targets.filter((t) => Object.hasOwn(cfg.sites, t)),
+    )
+  }
+} catch {
+  $('storageNote').textContent = '未能读取本机配置。请检查浏览器存储或导入配置备份。'
+}
+publishingUI({
+  $,
+  el,
+  button,
+  manage,
+  snapshot: () => {
+    update()
+    return {
+      files,
+      cfg,
+      article,
+      error: $('export').disabled ? $('notice').textContent : '',
+      example:
+        article?.body === parseArticle(sample).body &&
+        article?.summary === parseArticle(sample).summary,
+    }
+  },
+})
 source.oninput = () => {
   dirty = true
   update()

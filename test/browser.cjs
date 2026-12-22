@@ -49,12 +49,13 @@ async function run() {
       await p.fill('#key', 'personal')
       await p.fill('#label', '我的散步手记')
       await p.fill('#template', 'articles/{year}/{slug}.md')
+      await p.click('#advanced summary')
       await p.fill(
         '#fields',
         '{\n  "headline": "title",\n  "posted": "date",\n  "topics": "tags"\n}',
       )
       await shot('add')
-      await p.click('button[type=submit]')
+      await p.click('#setup button[type=submit]')
       await p.waitForSelector('#settings', { state: 'hidden' })
       await p.check('input[value=personal]')
       await p.click('#mode')

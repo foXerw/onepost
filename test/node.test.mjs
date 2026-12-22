@@ -201,7 +201,7 @@ test(
  const suffix=args[3].slice(prefix.length)
  if(!suffix)send({id:1,full_name:'writer/journal',visibility:'private',permissions:{push:true}})
  else if(suffix==='/branches/content')send({name:'content',commit:{sha,commit:{tree:{sha}}}})
- else if(suffix==='/git/trees/'+sha+'?recursive=1')send({tree:data?[{path:file,mode:'100644',size:500,sha}]:[]})
+ else if(suffix==='/git/trees/'+sha+'?recursive=1')send({truncated:false,tree:data?[{path:file,mode:'100644',size:500,sha}]:[]})
  else if(suffix==='/contents/'+file+'?ref=content')send({...data,sha,encoding:'base64',type:'file'})
  else if(suffix==='/contents/'+file&&args.includes('PUT')){
   const body=JSON.parse(fs.readFileSync(0,'utf8'))

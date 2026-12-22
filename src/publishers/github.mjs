@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { assert, onlyKeys } from '../validation.mjs'
+import { assert } from '../validation.mjs'
+import { validateDestination, verifyRepo, treeSha, fileEntry, githubKey } from './github-shared.mjs'
 import { tracked } from './receipt.mjs'
 
 function gh(endpoint, payload) {
@@ -26,50 +27,17 @@ function gh(endpoint, payload) {
 }
 
 export function github({ options, file, baseDir }) {
-  onlyKeys(options, ['repo', 'branch', 'visibility'], 'github')
+  validateDestination(options)
   const { repo, branch, visibility } = options
-  assert(
-    typeof repo === 'string' &&
-      /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_-][a-z0-9_.-]{0,99}$/i.test(repo),
-    'repo 需要 owner/repo',
-  )
-  assert(
-    typeof branch === 'string' &&
-      /^[a-z0-9_-][\w./-]{0,180}$/i.test(branch) &&
-      !branch.includes('..') &&
-      !branch.includes('//') &&
-      !branch.endsWith('/'),
-    '请明确配置 Git 分支',
-  )
-  assert(['public', 'private'].includes(visibility), '请明确 visibility 为 public 或 private')
   const api = 'repos/' + repo
-  function verify() {
-    const r = gh(api)
-    assert(
-      r.full_name?.toLowerCase() === repo.toLowerCase() &&
-        r.permissions?.push &&
-        !r.disabled &&
-        !r.archived &&
-        r.visibility === visibility &&
-        Number.isSafeInteger(r.id),
-      '目标仓库身份、权限或可见性不符',
-    )
-    return r.id
-  }
+  const verify = () => verifyRepo(gh(api), repo, visibility)
   const id = verify()
   const ref = encodeURIComponent(branch)
-  const branchData = gh(api + '/branches/' + ref)
-  assert(
-    branchData.name === branch && /^[a-f0-9]{40}$/.test(branchData.commit?.sha),
-    '找不到分支或版本无效',
-  )
-  const tree = gh(api + '/git/trees/' + branchData.commit.commit.tree.sha + '?recursive=1')
-  assert(!tree.truncated && Array.isArray(tree.tree), '无法核对完整仓库目录')
-  const entry = tree.tree.find((x) => x.path === file.path)
+  const sha = treeSha(gh(api + '/branches/' + ref), branch)
+  const entry = fileEntry(gh(api + '/git/trees/' + sha + '?recursive=1'), file.path)
   const endpoint = api + '/contents/' + file.path.split('/').map(encodeURIComponent).join('/')
   let previous = null
   if (entry) {
-    assert(entry.mode === '100644' && entry.size <= 1000000, '不会更新非常规文件或超大文件')
     const remote = gh(endpoint + '?ref=' + ref)
     assert(
       remote.sha === entry.sha &&
@@ -80,7 +48,7 @@ export function github({ options, file, baseDir }) {
     )
     previous = Buffer.from(remote.content, 'base64')
   }
-  const key = 'github:' + id + ':' + branch + ':' + file.path.toLowerCase()
+  const key = githubKey(id, branch, file.path)
   return tracked({
     key,
     baseDir,

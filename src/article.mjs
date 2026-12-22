@@ -94,13 +94,16 @@ export function parseArticle(source) {
   return deepFreeze(article)
 }
 
-export function retarget(source, keys) {
+export const retarget = (source, keys) => edit(source, 'targets', keys)
+export const setDraft = (source, value) => edit(source, 'draft', value)
+
+function edit(source, key, value) {
   const { doc, body } = split(source)
-  doc.set('targets', keys)
+  doc.set(key, value)
   return '---\n' + doc.toString({ lineWidth: 0 }) + '---\n\n' + body + '\n'
 }
 export function checkRelease(article) {
-  assert(!article.draft, '草稿可预览。确认内容后，填入 draft: false 才能分发。')
+  assert(!article.draft, '草稿可预览。取消草稿状态（draft: false）后才能分发。')
   assert(article.summary !== '请填写一句话摘要', '请填写摘要。')
   assert(article.targets.length, '请选择目标站点。')
   const localToday = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)

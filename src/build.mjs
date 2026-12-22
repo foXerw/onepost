@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
 
 const read = (f) => readFileSync(f, 'utf8')
@@ -16,7 +17,8 @@ writeFileSync(
   'OnePost.html',
   read('src/web/editor.html')
     .replace('__STYLES__', () => read('src/web/editor.css'))
-    .replace('__SCRIPT__', () => js),
+    .replace('__HASH__', () => createHash('sha256').update(js).digest('base64'))
+    .replace(/<script>\s*__SCRIPT__\s*<\/script>/, () => '<script>' + js + '</script>'),
 )
 await build({
   entryPoints: ['src/cli.mjs'],
