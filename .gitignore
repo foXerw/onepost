@@ -1,0 +1,11 @@
+node_modules/
+.onepost/
+out/
+preview-out/
+inbox/
+.env
+.env.*
+*.local.json
+*.log
+*.tgz
+.DS_Store

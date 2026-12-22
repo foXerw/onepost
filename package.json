@@ -1,0 +1,44 @@
+{
+  "name": "@foxerw/onepost",
+  "version": "0.2.0",
+  "description": "Write Markdown once, publish to multiple blogs. A local-first editor and CLI with extensible formats and publishing plugins.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "bin": {
+    "onepost": "./src/cli.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./node": "./src/node.mjs"
+  },
+  "files": [
+    "src/",
+    "examples/",
+    "docs/PLUGINS.md",
+    "OnePost.html",
+    "article.md",
+    "onepost.json",
+    "NOTICES.txt"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/foXerw/onepost.git"
+  },
+  "scripts": {
+    "build": "node src/build.mjs",
+    "test": "node --test test/core.test.mjs test/node.test.mjs",
+    "preview": "node src/cli.mjs article.md",
+    "check": "npm run build && npm test"
+  },
+  "dependencies": {
+    "fflate": "0.8.2",
+    "marked": "15.0.12",
+    "yaml": "2.8.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

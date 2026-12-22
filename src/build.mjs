@@ -1,0 +1,33 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { build } from 'esbuild'
+
+const read = (f) => readFileSync(f, 'utf8')
+const ui = await build({
+  entryPoints: ['src/web/app.mjs'],
+  bundle: true,
+  write: false,
+  minify: true,
+  platform: 'browser',
+  loader: { '.md': 'text' },
+  target: 'es2021',
+})
+const js = ui.outputFiles[0].text.replaceAll(/<\/script/gi, '<\\/script')
+writeFileSync(
+  'OnePost.html',
+  read('src/web/editor.html')
+    .replace('__STYLES__', () => read('src/web/editor.css'))
+    .replace('__SCRIPT__', () => js),
+)
+await build({
+  entryPoints: ['src/cli.mjs'],
+  bundle: true,
+  minify: true,
+  platform: 'node',
+  target: 'node20',
+  outfile: 'onepost.cjs',
+})
+const notices = ['yaml/LICENSE', 'fflate/LICENSE', 'marked/LICENSE.md', 'esbuild/LICENSE.md']
+writeFileSync(
+  'NOTICES.txt',
+  notices.map((n) => n + '\n\n' + read('node_modules/' + n).trimEnd()).join('\n\n') + '\n',
+)

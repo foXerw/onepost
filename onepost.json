@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "sites": {
+    "journal": { "label": "个人博客", "format": { "type": "astro" } },
+    "garden": { "label": "数字花园", "format": { "type": "hugo" } },
+    "notes": { "label": "随笔", "format": { "type": "jekyll" } },
+    "feed": { "label": "动态", "format": { "type": "json", "fields": { "id": "slug", "title": "title", "text": "summary", "date": "date" } } }
+  }
+}

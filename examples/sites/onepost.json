@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sites": {
+    "writing": {
+      "label": "我的博客",
+      "format": { "type": "markdown", "path": "articles/{year}/{slug}.md", "fields": {
+        "title": "title", "published": "date", "keywords": "tags", "description": "summary", "author": "meta.author"
+      }},
+      "publish": { "type": "folder", "dir": "./out/blog" }
+    },
+    "updates": {
+      "label": "动态",
+      "format": { "type": "json", "fields": { "id": "slug", "text": "summary" } },
+      "publish": { "type": "folder", "dir": "./out/updates" }
+    }
+  }
+}

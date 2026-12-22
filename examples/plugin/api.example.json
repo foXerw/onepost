@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "plugins": ["./river.mjs"],
+  "sites": {
+    "river": {
+      "label": "River CMS",
+      "format": { "type": "river-card", "channel": "field-notes" },
+      "publish": { "type": "river-api", "endpoint": "https://cms.example.invalid/api/cards", "tokenEnv": "RIVER_API_TOKEN" }
+    }
+  }
+}

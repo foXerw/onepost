@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "sites": {
+    "blog": { "label": "技术博客", "format": { "type": "astro", "path": "src/content/posts/{slug}.md", "fields": {"title":"title","date":"date","tags":"tags","excerpt":"summary","featured":"featured","categories":"categories","cover":"cover","updated":"updated","draft":"draft"} } },
+    "starport": { "label": "浮星坞", "format": { "type": "astro", "path": "src/content/essays/{slug}.md" } },
+    "liveonlyonce": { "label": "LiveOnlyOnce", "format": { "type": "liveonlyonce" } },
+    "lifefolio": { "label": "LifeFolio", "format": { "type": "lifefolio" } }
+  }
+}

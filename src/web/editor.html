@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>OnePost · Markdown 一稿多发</title>
+    <style>
+      __STYLES__
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand">
+          <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="12" fill="#144638" />
+            <path d="M7 18 32 8 22 33 18 22Z" fill="#fff1cf" />
+            <path d="m18 22 14-14-10 25Z" fill="#fa8550" /></svg
+          >OnePost<span>一稿多发</span>
+        </div>
+        <div class="actions">
+          <button id="open" data-icon="open">打开原稿</button
+          ><button id="save" data-icon="save">保存原稿</button
+          ><button class="primary" id="export" data-icon="box">导出分发包</button>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <div class="headline">
+        <div class="row">
+          <h1>发布目标</h1>
+          <span id="count"></span>
+        </div>
+        <div class="row">
+          <button id="manage" class="text" data-icon="settings">管理站点</button
+          ><button id="add" class="text" data-icon="add">添加站点</button>
+        </div>
+      </div>
+      <div class="sites" id="sites"></div>
+      <div class="panes">
+        <section>
+          <div class="bar">
+            <strong class="row" data-icon="pen">Markdown 原稿</strong><small id="stats"></small>
+          </div>
+          <textarea
+            id="source"
+            aria-label="Markdown 原稿"
+            spellcheck="false"
+            autocorrect="off"
+          ></textarea>
+          <div class="foot"><span id="notice" role="status"></span></div>
+        </section>
+        <section>
+          <div class="bar tabsbar">
+            <div id="tabs" aria-label="站点预览"></div>
+            <button id="mode" aria-pressed="false" class="text">源码</button>
+          </div>
+          <article id="preview"></article>
+          <div class="foot" id="path"></div>
+        </section>
+      </div>
+      <footer>
+        <span class="row" data-icon="lock"
+          >仅在本机处理，导出不会上传或发布。离开前请保存原稿与配置。</span
+        >
+        <button class="text" id="guide">怎样发布到博客？</button>
+      </footer>
+    </main>
+    <input id="file" type="file" hidden accept=".md,.markdown,.txt,text/markdown" />
+    <dialog id="settings" aria-labelledby="settingsTitle">
+      <div class="top">
+        <h2 id="settingsTitle">管理站点</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <form id="setup">
+        <label>站点<select id="choose"></select></label>
+        <div class="pair">
+          <label
+            >站点名称<input id="label" required maxlength="48" placeholder="例如 我的手记"
+          /></label>
+          <label
+            >标识符 · targets<input
+              id="key"
+              required
+              pattern="[a-z][a-z0-9\-]{0,47}"
+              placeholder="my-blog"
+          /></label>
+        </div>
+        <label>文章格式<select id="format"></select></label>
+        <label id="pattern">输出路径<input id="template" placeholder="posts/{slug}.md" /></label>
+        <label id="mapping"
+          >字段映射 · 左边是博客字段，右边是原稿字段<textarea
+            id="fields"
+            spellcheck="false"
+            rows="5"
+          ></textarea>
+        </label>
+        <label id="modeLabel"
+          >正文<select id="body">
+            <option value="body">保留 Markdown 全文</option>
+            <option value="summary">只使用摘要</option>
+          </select></label
+        >
+        <p id="publisher"></p>
+        <div class="row wrap">
+          <button class="text" type="button" id="loadConfig">导入配置</button
+          ><button class="text" type="button" id="saveConfig">保存配置</button
+          ><button class="text" type="button" id="resetConfig">恢复默认</button>
+        </div>
+        <small>导入和保存针对整套配置。编辑单个站点后，先应用修改。离线版不执行外部脚本。</small>
+        <input type="file" hidden accept=".json,application/json" id="cfgFile" />
+        <p role="alert" id="issue"></p>
+        <div class="bottom">
+          <button type="button" class="danger" id="remove">移除站点</button
+          ><button class="primary" type="submit">应用修改</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="help" aria-labelledby="guideTitle">
+      <div class="top">
+        <h2 id="guideTitle">怎样发布到博客？</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <p>
+        在「管理站点」设置格式、路径和字段。勾选目标，切换右侧的「源码」检查最终文件。导出的 ZIP
+        按站点标识符分目录。
+      </p>
+      <p>
+        双击 HTML 只会在本机生成文件。需要自动分发时，保存原稿和配置，再用随项目提供的命令行工具。
+      </p>
+      <pre>node onepost.cjs article.md --config onepost.json --show</pre>
+      <p>
+        在配置的目标站点中添加 <code>publish</code> 对象，选择文件夹、GitHub
+        或已审查的发布器。确认内容后把 <code>--show</code> 改为 <code>--publish</code> 执行发布。
+      </p>
+      <p>
+        使用独立 JS 插件时，请参阅安装包里的
+        <code>docs/PLUGINS.md</code>。不要在文章或配置里存放令牌。
+      </p>
+    </dialog>
+    <script>
+      __SCRIPT__
+    </script>
+  </body>
+</html>

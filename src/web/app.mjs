@@ -1,0 +1,382 @@
+import { zipSync, strToU8 } from 'fflate'
+import { marked } from 'marked'
+import {
+  parseArticle,
+  retarget,
+  plan,
+  createRegistry,
+  validateConfig,
+  presets,
+  checkRelease,
+} from '../index.mjs'
+import defaults from '../../onepost.json'
+import sample from '../../article.md'
+
+const $ = (id) => document.getElementById(id)
+const el = (tag, text = '', klass = '') => {
+  const n = document.createElement(tag)
+  n.textContent = text
+  n.className = klass
+  return n
+}
+const addIcon = (n, path) => {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  for (const [name, v] of Object.entries({
+    viewBox: '0 0 24 24',
+    width: '17',
+    height: '17',
+    'aria-hidden': 'true',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.8',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  }))
+    svg.setAttribute(name, v)
+  const shape = document.createElementNS(ns, 'path')
+  shape.setAttribute('d', path)
+  svg.append(shape)
+  n.prepend(svg)
+}
+const drawings = {
+  open: 'M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z',
+  save: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+  box: 'M3 7 12 2l9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  settings:
+    'M3 7h5m4 0h9M3 17h9m4 0h5M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M12 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  add: 'M12 4v16M4 12h16',
+  pen: 'm4 16 12-12 4 4L8 20l-5 1zM14 6l4 4',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+}
+document.querySelectorAll('[data-icon]').forEach((n) => addIcon(n, drawings[n.dataset.icon]))
+const logos = [
+  ['#e9e4ff', '#654ab5', 'm12 2 9 18-9-4-9 4zM12 9v7'],
+  ['#e0f1ea', '#25755f', 'm12 2 9 5v10l-9 5-9-5V7zM8 8v8m8-8v8m-8-4h8'],
+  ['#fce9dc', '#b75328', 'M5 3h11l3 4v14H5zM9 9h6M9 13h6M9 17h3'],
+  ['#dfecfd', '#316698', 'M9 4H7v6l-3 2 3 2v6h2M15 4h2v6l3 2-3 2v6h-2'],
+]
+const registry = createRegistry()
+const types = {
+  astro: 'Astro',
+  hugo: 'Hugo',
+  jekyll: 'Jekyll',
+  hexo: 'Hexo',
+  markdown: 'Markdown',
+  json: 'JSON',
+  liveonlyonce: 'LiveOnlyOnce',
+  lifefolio: 'LifeFolio',
+}
+const source = $('source')
+let cfg = structuredClone(defaults),
+  selected,
+  files = [],
+  article,
+  raw = false,
+  dirty = false,
+  configDirty = false
+const name = (id) => cfg.sites[id].label || id
+const button = (label, handler) => {
+  const b = el('button', label)
+  b.onclick = handler
+  return b
+}
+function channels() {
+  $('sites').replaceChildren()
+  for (const [i, [id, site]] of Object.entries(cfg.sites).entries()) {
+    const row = el('label', '', 'channel'),
+      txt = el('div'),
+      box = el('input')
+    const [bg, fg, path] = logos[i % logos.length]
+    row.style.setProperty('--tint', bg)
+    row.style.setProperty('--ink', fg)
+    addIcon(row, path)
+    txt.append(el('strong', name(id)), el('small', types[site.format.type] + ' · ' + id))
+    box.type = 'checkbox'
+    box.value = id
+    box.onchange = () => {
+      try {
+        const ids = Array.from(document.querySelectorAll('#sites input:checked'), (n) => n.value)
+        source.value = retarget(source.value, ids)
+        if (box.checked) selected = id
+        dirty = true
+        update()
+      } catch (e) {
+        update()
+        showError(e.message)
+      }
+    }
+    row.append(txt, box)
+    $('sites').append(row)
+  }
+}
+function showTokens(parent, tokens) {
+  for (const t of tokens) {
+    if (t.type === 'space') continue
+    if (t.type === 'image') {
+      parent.append(el('span', '〔配图 · ' + t.text + '〕'))
+      continue
+    }
+    const tag =
+      {
+        paragraph: 'p',
+        strong: 'strong',
+        em: 'em',
+        heading: 'h3',
+        codespan: 'code',
+        code: 'pre',
+        blockquote: 'blockquote',
+        list_item: 'li',
+        br: 'br',
+        hr: 'hr',
+      }[t.type] || 'span'
+    const n = el(t.type === 'list' ? (t.ordered ? 'ol' : 'ul') : tag)
+    const children = t.type === 'list' ? t.items : t.tokens
+    if (children) showTokens(n, children)
+    else n.textContent = t.text || t.raw
+    parent.append(n)
+  }
+}
+function view() {
+  const preview = $('preview')
+  preview.replaceChildren()
+  $('tabs').replaceChildren()
+  let f = files.find((x) => x.siteId === selected) || files[0]
+  selected = f?.siteId
+  for (const x of files) {
+    const b = button(name(x.siteId), () => {
+      selected = x.siteId
+      view()
+      preview.scrollTop = 0
+    })
+    b.setAttribute('aria-pressed', String(selected === x.siteId))
+    $('tabs').append(b)
+    if (selected === x.siteId)
+      $('tabs').scrollLeft = Math.max(0, b.offsetLeft - $('tabs').offsetLeft - 60)
+  }
+  $('mode').disabled = !f?.preview
+  $('mode').textContent = !f?.preview ? '源码' : raw ? '看预览' : '看源码'
+  $('mode').setAttribute('aria-pressed', String(raw))
+  $('path').textContent = f ? f.siteId + '/' + f.path : '暂无输出文件'
+  if (!f) {
+    preview.append(el('p', article ? '请检查目标站点与配置。' : '请检查 Markdown 原稿。'))
+    return
+  }
+  if (raw || !f.preview) {
+    preview.append(el('pre', f.text))
+    return
+  }
+  const { title, subtitle, body } = f.preview
+  preview.append(el('div', subtitle, 'meta'), el('h2', title))
+  showTokens(preview, marked.lexer(body))
+}
+function showError(s) {
+  $('notice').textContent = s
+  $('notice').className = 'error'
+}
+function update() {
+  files = []
+  article = null
+  $('export').disabled = true
+  try {
+    article = parseArticle(source.value)
+    files = plan(article, cfg, registry)
+    checkRelease(article)
+    $('export').disabled = false
+    $('notice').className = ''
+    $('notice').textContent = '已生成 ' + files.length + ' 份内容预览 · 请核对各站源码'
+  } catch (e) {
+    showError(e.message)
+  }
+  for (const box of document.querySelectorAll('#sites input')) {
+    box.disabled = !article
+    box.checked = !!article?.targets.includes(box.value)
+  }
+  $('count').textContent =
+    (article?.targets.filter((t) => Object.hasOwn(cfg.sites, t)).length || 0) +
+    ' / ' +
+    Object.keys(cfg.sites).length
+  $('stats').textContent = source.value.length + ' 字符'
+  view()
+}
+function download(data, filename, type) {
+  const url = URL.createObjectURL(new Blob([data], { type }))
+  const anchor = el('a')
+  anchor.download = filename
+  anchor.href = url
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+$('export').onclick = () => {
+  update()
+  if ($('export').disabled) return
+  const zip = Object.fromEntries(files.map((f) => [f.siteId + '/' + f.path, strToU8(f.text)]))
+  download(zipSync(zip), article.slug + '-onepost.zip', 'application/zip')
+}
+$('mode').onclick = () => {
+  raw = !raw
+  view()
+}
+$('save').onclick = () => {
+  download(source.value, (article?.slug || 'article') + '.md', 'text/markdown')
+  dirty = false
+}
+$('open').onclick = () => $('file').click()
+$('file').onchange = async (ev) => {
+  const file = ev.target.files[0]
+  ev.target.value = ''
+  if (!file || (dirty && !confirm('当前原稿尚未保存，继续打开另一篇？'))) return
+  if (file.size > 500000) {
+    alert('原稿最多 500 KB')
+    return
+  }
+  let body = (await file.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const local = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10)
+  const slug =
+    file.name
+      .replace(/\.[^.]+$/, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 48)
+      .replace(/-$/, '') || 'post-' + local
+  if (!/^---[ \t]*\n/.test(body)) {
+    const title = (body.match(/^# +(.+)/)?.[1] || file.name.replace(/\.[^.]+$/, '')).trim()
+    body =
+      '---\nslug: ' +
+      slug +
+      '\ntitle: ' +
+      JSON.stringify(title) +
+      '\ndate: ' +
+      local +
+      '\nsummary: 请填写一句话摘要\ntags: []\ntargets: []\ndraft: true\n---\n\n' +
+      body.replace(/^# +[^\n]+\n/, '') +
+      '\n'
+  } else if (!/^slug\s*:/m.test(body.split(/\n---[ \t]*\n/)[0])) {
+    body = body.replace(/^---[ \t]*\n/, '---\nslug: ' + slug + '\n')
+  }
+  source.value = body
+  dirty = false
+  update()
+}
+for (const [k, v] of Object.entries(types)) $('format').add(new Option(v, k))
+const modal = $('settings')
+function setFormat(opts) {
+  const type = opts.type,
+    preset = presets[type]
+  $('format').value = type
+  $('mapping').hidden = $('pattern').hidden = !preset
+  $('modeLabel').hidden = !preset || type === 'json'
+  $('template').value = opts.path ?? preset?.path ?? ''
+  $('fields').value = JSON.stringify(opts.fields ?? preset?.fields ?? {}, null, 2)
+  $('body').value = opts.body || 'body'
+}
+function showSite(id) {
+  $('issue').textContent = ''
+  $('choose').value = id
+  const site = cfg.sites[id]
+  $('key').value = id
+  $('key').readOnly = !!site
+  $('label').value = site?.label || id
+  $('remove').hidden = !site || Object.keys(cfg.sites).length === 1
+  $('publisher').textContent = site?.publish
+    ? '保留原有 ' + site.publish.type + ' 发布设置，仅命令行执行。'
+    : '仅导出 · 新站点默认不发布'
+  setFormat(site?.format || { type: 'markdown' })
+}
+function manage(id) {
+  $('choose').replaceChildren()
+  for (const k of Object.keys(cfg.sites)) $('choose').add(new Option(name(k) + ' · ' + k, k))
+  $('choose').add(new Option('＋ 新建站点', ''))
+  showSite(id)
+  if (!modal.open) modal.showModal()
+}
+function replaceConfig(next, modified) {
+  validateConfig(next)
+  if (next.plugins?.length) throw Error('外部 JS 插件只在命令行加载。此页面不运行第三方脚本。')
+  for (const [id, s] of Object.entries(next.sites)) {
+    if (!registry.format(s.format.type)) throw Error('未知的内置格式 ' + s.format.type)
+    plan({ ...parseArticle(sample), targets: [id] }, next, registry)
+  }
+  cfg = next
+  configDirty = modified
+  channels()
+  update()
+}
+$('manage').onclick = () => manage(selected || Object.keys(cfg.sites)[0])
+$('add').onclick = () => manage('')
+$('guide').onclick = () => $('help').showModal()
+document.querySelectorAll('.close').forEach((b) => (b.onclick = () => b.closest('dialog').close()))
+$('format').onchange = () => setFormat({ type: $('format').value })
+$('choose').onchange = () => showSite($('choose').value)
+$('setup').onsubmit = (e) => {
+  e.preventDefault()
+  try {
+    const id = $('key').value.trim(),
+      type = $('format').value
+    if (!$('choose').value && Object.hasOwn(cfg.sites, id)) throw Error('标识符已使用')
+    const format = { type }
+    if (presets[type]) {
+      format.path = $('template').value.trim()
+      format.fields = JSON.parse($('fields').value)
+      if (type !== 'json') format.body = $('body').value
+    }
+    const site = { ...cfg.sites[id], label: $('label').value.trim(), format }
+    replaceConfig({ ...cfg, sites: { ...cfg.sites, [id]: site } }, true)
+    modal.close()
+  } catch (e) {
+    $('issue').textContent = e.message
+  }
+}
+$('remove').onclick = () => {
+  const id = $('choose').value
+  if (!id || !confirm('从本地配置移除 ' + name(id) + '？已发布的内容不受影响。')) return
+  const next = structuredClone(cfg)
+  delete next.sites[id]
+  if (article?.targets.includes(id)) {
+    source.value = retarget(
+      source.value,
+      article.targets.filter((t) => t !== id),
+    )
+    dirty = true
+  }
+  replaceConfig(next, true)
+  modal.close()
+}
+$('saveConfig').onclick = () => {
+  download(JSON.stringify(cfg, null, 2) + '\n', 'onepost.json', 'application/json')
+  configDirty = false
+}
+$('loadConfig').onclick = () => $('cfgFile').click()
+function switchConfig(next) {
+  if (configDirty && !confirm('尚有未保存的配置，确认替换当前配置？')) return
+  replaceConfig(next, false)
+  manage(Object.keys(cfg.sites)[0])
+}
+$('resetConfig').onclick = () => switchConfig(structuredClone(defaults))
+$('cfgFile').onchange = async (e) => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    if (file.size > 150000) throw Error('配置文件过大')
+    switchConfig(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
+  } catch (e) {
+    $('issue').textContent = e.message
+  }
+}
+source.value = sample
+source.oninput = () => {
+  dirty = true
+  update()
+}
+window.addEventListener('beforeunload', (e) => {
+  if (dirty || configDirty) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+})
+channels()
+update()

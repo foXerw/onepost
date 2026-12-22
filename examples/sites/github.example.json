@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "sites": {
+    "writing": {
+      "label": "技术博客",
+      "format": {
+        "type": "astro",
+        "path": "src/content/posts/{slug}.md",
+        "fields": { "title": "title", "date": "date", "tags": "tags", "excerpt": "summary", "draft": "draft" }
+      },
+      "publish": { "type": "github", "repo": "your-account/your-blog", "branch": "main", "visibility": "public" }
+    },
+    "updates": {
+      "format": { "type": "json", "fields": { "id": "slug", "text": "summary" } },
+      "publish": { "type": "folder", "dir": "./out/updates" }
+    }
+  }
+}
