@@ -4,7 +4,7 @@ Write a Markdown article once. Route the full text, a short summary, or a custom
 
 ## Quick start
 
-Download the [repository ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip) and open `OnePost.html`. The editor currently uses Chinese labels. Choose destinations at the top, inspect the generated text with **看源码**, and select **导出 ZIP** to download a ZIP. Save your source before leaving. Site settings and file version receipts stay in browser storage.
+Open [OnePost online](https://foxerw.github.io/onepost/) to start without installing anything. For an offline copy, download the [repository ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip) and open `OnePost.html`. The editor currently uses Chinese labels. Choose destinations at the top, inspect the generated text with **看源码**, and select **导出 ZIP** to download a ZIP. Save your source before leaving. Site settings and file version receipts stay in browser storage.
 
 ### Publish from the browser
 

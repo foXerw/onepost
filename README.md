@@ -1,6 +1,7 @@
 <h1 align="center">OnePost</h1>
 <p align="center"><strong>Write once, publish everywhere.</strong></p>
 <p align="center">
+  <a href="https://foxerw.github.io/onepost/"><strong>打开在线编辑器</strong></a> ·
   <a href="https://github.com/foXerw/onepost/archive/refs/heads/main.zip">下载编辑器和源码</a> ·
   <a href="docs/GITHUB.md">网页发布</a> ·
   <a href="docs/PLUGINS.md">插件开发</a> ·
@@ -14,7 +15,7 @@ OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里�
 
 ## 从浏览器发布到 GitHub
 
-下载[独立网页](https://github.com/foXerw/onepost/raw/refs/heads/main/OnePost.html)或解压[项目 ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip)，用浏览器打开 `OnePost.html`。编辑、预览、导出都可离线完成。发布到 GitHub 需要联网，无需安装 Node.js、Git 或命令行工具。
+直接打开 [OnePost 在线版](https://foxerw.github.io/onepost/)，即可写作、预览和发布。也可以下载[独立网页](https://github.com/foXerw/onepost/raw/refs/heads/main/OnePost.html)或解压[项目 ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip)，用浏览器打开 `OnePost.html`。下载后可离线编辑、预览和导出。发布到 GitHub 需要联网，无需安装 Node.js、Git 或命令行工具。
 
 1. **连接 GitHub**。使用[细粒度令牌](https://github.com/settings/personal-access-tokens/new)，仅选择要发布的仓库，为 Contents 授予读写权限。
 2. **管理站点**。选择已有站点或添加站点，发布方式选「GitHub 仓库」。填写仓库名或网址，点「检查仓库」读取默认分支和可见性。核对输出路径，点「应用修改」。

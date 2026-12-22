@@ -18,5 +18,58 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: Verify the checked-in editor matches the build
+        if: matrix.node == 22
+        run: git diff --exit-code --stat -- OnePost.html NOTICES.txt
       - run: node onepost.cjs article.md --out ./out
       - run: node onepost.cjs examples/plugin/article.md --config examples/plugin/onepost.json --trust-plugins --show
+
+  publish:
+    name: Publish the editor to GitHub Pages
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    concurrency:
+      group: onepost-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /OnePost.html
+            /LICENSE
+            /NOTICES.txt
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: published
+      - name: Update the static site from the tested main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd published
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "A newer commit is already on main. Skipping this deployment."
+            exit 0
+          fi
+          cp ../OnePost.html index.html
+          cp ../LICENSE ../NOTICES.txt .
+          touch .nojekyll
+          git add -- .nojekyll index.html LICENSE NOTICES.txt
+          if git diff --cached --quiet; then
+            echo "The published files are already up to date."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish OnePost from ${GITHUB_SHA:0:12}"
+          git push origin HEAD:refs/heads/gh-pages
+          # A push authenticated with GITHUB_TOKEN doesn't trigger a Pages build.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
