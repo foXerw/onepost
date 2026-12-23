@@ -5,8 +5,13 @@ import { derive, draftID, mergeData, seal, same, unseal, validateData } from './
 export function checkWorkspace(data, link, checkConfig) {
   validateData(data, checkConfig)
   for (const site of Object.values(data.sites)) {
+    if (site.publish?.type === 'hosted')
+      assert(
+        !site.publish.notify?.some((n) => n.repo.toLowerCase() === link.repo.toLowerCase()),
+        '请勿通知私稿同步仓库',
+      )
     assert(
-      site.publish?.type !== 'github' ||
+      !['github', 'hosted', 'cnblogs'].includes(site.publish?.type) ||
         site.publish.repo.toLowerCase() !== link.repo.toLowerCase(),
       '请使用与博客分开的私有同步仓库',
     )

@@ -1,3 +1,5 @@
+import { workflowPath } from './delivery.mjs'
+import { receiptLabel, addPostLink } from './services.mjs'
 import { publishBatch } from './github.mjs'
 import { validateRepo } from '../publishers/github-shared.mjs'
 
@@ -10,14 +12,33 @@ export const repositoryName = (text) =>
       .replace(/\.git$/i, ''),
   )
 
-export function publishingUI({ $, el, button, manage, snapshot, account }) {
+export function publishingUI({ $, el, button, manage, snapshot, account, workflow, download }) {
   let busy = false
   const release = $('release')
+  $('saveAction').onclick = () => download(workflow, 'onepost-cnblogs.yml', 'text/yaml')
+  $('copyAction').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(workflow)
+      $('repoNote').textContent = '工作流已复制，请在 GitHub 新建文件页粘贴并提交。'
+    } catch {
+      $('repoNote').textContent = '无法复制，请下载 YML 文件。'
+    }
+  }
+  function setupLinks(repo, branch) {
+    const url = 'https://github.com/' + repo
+    $('installLink').href =
+      url + '/new/' + encodeURIComponent(branch) + '?filename=' + encodeURIComponent(workflowPath)
+    $('secretLink').href = url + '/settings/secrets/actions/new'
+  }
   async function detect() {
     const { session } = account
     if (!session) return account.signIn(detect)
+    const kind = $('delivery').value
+    delete $('repo').dataset.checked
+    $('repoNote').className = ''
     const raw = $('repo').value
     const branch = $('branch').value
+    const subscribers = $('subscribers').value
     const current = session
     const siteId = $('choose').value
     $('detect').disabled = true
@@ -26,6 +47,7 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
       const info = await session.inspect(repositoryName(raw))
       if (
         current !== account.session ||
+        kind !== $('delivery').value ||
         !$('settings').open ||
         $('choose').value !== siteId ||
         $('repo').value !== raw ||
@@ -35,8 +57,35 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
       $('repo').value = info.repo
       $('branch').value = info.branch
       $('visibility').value = info.visibility
-      $('repoNote').textContent = '已读取仓库可见性和默认分支。可改用其他已存在的分支。'
+      if (['cnblogs', 'hosted'].includes(kind)) {
+        const target = { type: kind, ...info }
+        if (kind === 'cnblogs') {
+          if (info.visibility === 'private' && info.repo.split('/')[0] === session.login)
+            setupLinks(info.repo, info.branch)
+          $('cnSetup').open = true
+        }
+        if (kind === 'hosted' && subscribers.trim())
+          target.notify = await session.bindSites(
+            subscribers.split(/[,，]/).map((x) => repositoryName(x)),
+          )
+        await session.checkDelivery(target, workflow)
+        if (
+          subscribers !== $('subscribers').value ||
+          current !== account.session ||
+          !$('settings').open ||
+          $('choose').value !== siteId ||
+          $('repo').value !== info.repo ||
+          $('delivery').value !== kind
+        )
+          return
+        $('repo').dataset.checked = JSON.stringify(target)
+        $('repoNote').textContent =
+          kind === 'hosted'
+            ? '已绑定托管库。文章与清单会同时写入默认分支。'
+            : '工作流匹配。请确认已在 GitHub 配置 CNBLOGS_PAT，网页无法读取密钥。'
+      } else $('repoNote').textContent = '已读取仓库可见性和默认分支。可改用其他已存在的分支。'
     } catch (e) {
+      $('repoNote').className = 'error'
       $('repoNote').textContent = e.message
     } finally {
       $('detect').disabled = false
@@ -44,6 +93,47 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
   }
   $('detect').onclick = detect
 
+  let epoch = 0
+  release.addEventListener('close', () => {
+    epoch++
+  })
+  function monitor(job, cn) {
+    const ticket = epoch,
+      session = account.session
+    const line = el('div', '', 'delivery-note')
+    job.note.append(line)
+    let attempts = 0
+    function show(r) {
+      line.textContent = receiptLabel(r)
+      addPostLink(line, r)
+      if (r?.status === 'submitted') job.badge.textContent = '已交付'
+      if (['denied', 'setup', 'unknown'].includes(r?.status)) {
+        job.badge.textContent = r.status === 'unknown' ? '结果未知' : '需检查授权'
+        job.row.dataset.state = 'failed'
+      }
+
+      if (!r || r.status === 'pending') {
+        if (attempts++ < 16)
+          setTimeout(async () => {
+            if (
+              !release.open ||
+              ticket !== epoch ||
+              session !== account.session ||
+              !line.isConnected
+            )
+              return
+            try {
+              const next = await session.cnStatus(job.publish, cn.slug, cn.sha)
+              show(next.receipt)
+            } catch (e) {
+              line.textContent = e.message + ' 可从「博客园回执」重新查询。'
+            }
+          }, 4000)
+        else line.textContent += ' 可关闭窗口，稍后到「博客园回执」刷新。'
+      }
+    }
+    show(cn.receipt)
+  }
   const labels = {
     waiting: '待发布',
     checking: '检查中…',
@@ -60,6 +150,8 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
     job.badge.textContent = labels[state]
     job.row.dataset.state = state
     job.note.textContent = info.error || ''
+    if (info.cn)
+      job.badge.textContent = info.cn.receipt?.status === 'submitted' ? '已交付' : '已发起'
     if (info.url) {
       const a = el('a', '查看提交 ↗')
       a.href = info.url
@@ -68,6 +160,8 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
       job.note.append(a)
       if (!info.saved) job.note.append(' 本机版本记录未保存，后续更新将受保护。')
     }
+    if (info.notice) job.note.append(el('div', info.notice, 'delivery-note'))
+    if (info.cn) monitor(job, info.cn)
   }
 
   const action = $('send')
@@ -119,7 +213,9 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
       ? '预检未通过'
       : failed
         ? '有站点未完成提交'
-        : '发布完成'
+        : jobs.some((j) => j.publish.type === 'cnblogs')
+          ? '已发起交付'
+          : '发布完成'
     hint.textContent = blocked
       ? '本轮没有写入。请检查标记的站点，修正后再试。'
       : '已提交 ' +
@@ -129,6 +225,8 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
         ' 个，失败 ' +
         failed +
         ' 个。站点上线进度请查看各仓库的部署记录。'
+    if (!blocked && jobs.some((j) => j.publish.type === 'cnblogs'))
+      hint.textContent += ' 博客园以回执为准，发起任务不代表公开成功。'
     hint.textContent += outcome
     action.textContent = blocked ? '重新检查并发布' : failed ? '仅重试失败站点' : '完成'
     action.onclick = blocked || failed ? () => send(jobs) : () => release.close()
@@ -161,7 +259,7 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
       const badge = el('span', '', 'state')
       const note = el('div', '', 'detail')
       row.append(heading)
-      if (file.private || target?.type !== 'github') {
+      if (file.private || !['github', 'hosted', 'cnblogs'].includes(target?.type)) {
         unconfigured.push(file)
         const configure = button(file.private ? '仅本地' : '配置站点', () => {
           release.close()
@@ -175,11 +273,13 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
           ? '私人草稿受保护，请取消勾选后单独导出。'
           : '此站点还没有配置 GitHub 发布。'
       } else {
+        const cn = target.type === 'cnblogs'
+        const publicScope = cn ? site.format.mode === 'publish' : target.visibility === 'public'
         heading.append(
           el(
             'span',
-            target.visibility === 'public' ? '公开' : '私有',
-            'scope ' + target.visibility,
+            cn ? (publicScope ? '提交公开审核' : '博客园非公开') : publicScope ? '公开' : '私有',
+            'scope ' + (publicScope ? 'public' : 'private'),
           ),
           badge,
         )
@@ -187,7 +287,19 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
           el('div', target.repo + '  /  ' + target.branch, 'target'),
           el('div', file.path, 'filepath'),
         )
-        const job = { file, publish: target, row, badge, note }
+        if (cn)
+          row.append(
+            el(
+              'div',
+              (JSON.parse(file.text).isAigc ? '标记 AI 生成' : '未标识 AI') +
+                ' · 通过私有仓库自动交付，同一 slug 仅创建一次',
+              'detail',
+            ),
+          )
+        if (target.type === 'hosted') row.append(el('div', '托管全文 · 一并更新订阅清单', 'detail'))
+        if (target.type === 'hosted' && target.notify?.length)
+          row.append(el('div', '自动通知 ' + target.notify.map((s) => s.repo).join('、'), 'detail'))
+        const job = { file, publish: target, row, badge, note, workflow }
         jobs.push(job)
         status(job, 'waiting')
       }
@@ -214,7 +326,11 @@ export function publishingUI({ $, el, button, manage, snapshot, account }) {
         (example ? '这是内置示例稿。' : '') +
         '文件会直接提交到以上分支，可能触发部署。私有仓库也可能生成公开网页。' +
         (account.paired ? '成功提交后会同步加密工作区。' : '')
-      action.textContent = '一键发布 · ' + jobs.length + ' 站'
+      action.textContent = jobs.some(
+        (j) => j.publish.type === 'cnblogs' && JSON.parse(j.file.text).mode === 'publish',
+      )
+        ? '一键发布并提交公开审核'
+        : '一键发布 · ' + jobs.length + ' 站'
       action.onclick = () => send(jobs)
     }
     if (!release.open) release.showModal()

@@ -14,6 +14,9 @@ import { validateDestination } from '../publishers/github-shared.mjs'
 import { accountUI, localReceipts } from './account.mjs'
 import { draftID } from './vault.mjs'
 import { publishingUI, repositoryName } from './publish.mjs'
+import workflow from '../integrations/cnblogs.yml'
+import { validateDelivery } from './delivery.mjs'
+import { serviceUI } from './services.mjs'
 import defaults from '../../onepost.json'
 import sample from '../../article.md'
 
@@ -97,7 +100,13 @@ const button = (label, handler) => {
   b.onclick = handler
   return b
 }
+const special = (type) => ['hosted', 'cnblogs'].includes(type)
+const methods = ['github', 'cnblogs', 'hosted']
 function channels() {
+  const enabled = (type) => Object.values(cfg.sites).some((s) => s.publish?.type === type)
+  $('openHub').hidden = !enabled('hosted')
+  $('openTasks').hidden = !enabled('cnblogs')
+  $('services').hidden = $('openHub').hidden && $('openTasks').hidden
   $('sites').replaceChildren()
   for (const [i, [id, site]] of Object.entries(cfg.sites).entries()) {
     const row = el('label', '', 'channel'),
@@ -106,8 +115,15 @@ function channels() {
     const [bg, fg, path] = logos[i % logos.length]
     row.style.setProperty('--tint', bg)
     row.style.setProperty('--ink', fg)
-    addIcon(row, path)
-    const gh = site.publish?.type === 'github'
+    addIcon(
+      row,
+      site.format.type === 'hosted'
+        ? drawings.library
+        : site.format.type === 'cnblogs'
+          ? drawings.send
+          : path,
+    )
+    const gh = methods.includes(site.publish?.type)
     const detail = gh
       ? site.publish.repo
       : site.format.type === 'lifefolio'
@@ -115,7 +131,11 @@ function channels() {
         : site.publish
           ? '命令行'
           : '仅导出'
-    txt.append(el('strong', name(id)), el('small', types[site.format.type] + ' · ' + detail))
+    const caption =
+      site.format.type === 'cnblogs'
+        ? '博客园 · ' + (site.format.mode === 'publish' ? '公开审核' : '非公开')
+        : (site.format.type === 'hosted' ? '托管库' : types[site.format.type]) + ' · ' + detail
+    txt.append(el('strong', name(id)), el('small', caption))
     row.title = gh ? site.publish.repo + ' / ' + site.publish.branch : id
     box.type = 'checkbox'
     box.value = id
@@ -307,20 +327,57 @@ function setFormat(opts) {
   $('body').value = opts.body || 'body'
 }
 function deliveryFields() {
+  const kind = $('delivery').value
+  const fixed = special(kind)
+  $('formatLabel').hidden = fixed
+  $('formatLabel').parentElement.style.gridTemplateColumns = fixed ? 'minmax(0,1fr)' : ''
+  $('cnFields').hidden = $('cnSetup').hidden = kind !== 'cnblogs'
+  $('hostIntro').hidden = kind !== 'hosted'
+  $('branch').readOnly = $('visibility').disabled = fixed
+  $('advanced').hidden = $('pattern').hidden = fixed || !presets[$('format').value]
   const isPrivate = $('format').value === 'lifefolio'
   const selector = $('delivery')
-  selector.querySelector('[value="github"]').disabled = isPrivate
-  if (isPrivate && selector.value === 'github') selector.value = 'export'
-  $('remote').hidden = selector.value !== 'github'
-  $('repoNote').textContent = '检查仓库可自动填写默认分支和可见性。'
+  for (const t of methods) selector.querySelector('[value="' + t + '"]').disabled = isPrivate
+  if (isPrivate && methods.includes(selector.value)) selector.value = 'export'
+  $('remote').hidden = !methods.includes(selector.value)
+  $('repoNote').textContent = fixed
+    ? '检查仓库以绑定默认分支及仓库身份。'
+    : '检查仓库可自动填写默认分支和可见性。'
   $('publisher').textContent = isPrivate
     ? 'LifeFolio 私人草稿只能保存在本地。'
     : selector.value === 'keep'
       ? '保留原有发布设置，仅命令行执行。'
       : ''
 }
-$('delivery').onchange = deliveryFields
-$('repo').oninput = () => {
+function forgetCheck() {
+  delete $('repo').dataset.checked
+  for (const id of ['installLink', 'secretLink']) $(id).removeAttribute('href')
+  $('repoNote').className = ''
+}
+$('delivery').onchange = () => {
+  forgetCheck()
+  const kind = $('delivery').value
+  if (special(kind)) {
+    $('branch').value = $('visibility').value = ''
+    if (!$('choose').value) {
+      if (['', 'hosted', 'cnblogs'].includes($('key').value)) $('key').value = kind
+      if (['', '托管库', '博客园'].includes($('label').value))
+        $('label').value = kind === 'hosted' ? '托管库' : '博客园'
+    }
+  }
+  $('cnSetup').open = kind === 'cnblogs'
+  deliveryFields()
+}
+function shortcut(kind) {
+  setFormat({ type: 'markdown' })
+  $('delivery').value = kind
+  $('delivery').onchange()
+  $('repo').focus()
+}
+$('hostStart').onclick = () => shortcut('hosted')
+$('cnStart').onclick = () => shortcut('cnblogs')
+$('subscribers').oninput = $('repo').oninput = () => {
+  forgetCheck()
   $('repoNote').textContent = '请核对分支与仓库可见性。'
 }
 function showSite(id) {
@@ -334,13 +391,20 @@ function showSite(id) {
   $('settingsTitle').textContent = site ? '管理站点' : '添加站点'
   $('advanced').open = false
   const target = site?.publish
-  const github = target?.type === 'github'
+  const github = methods.includes(target?.type)
+  $('shortcuts').hidden = !!site
+  forgetCheck()
+  $('subscribers').value = target?.notify?.map((x) => x.repo).join(', ') || ''
+  $('cnMode').value = site?.format.mode || 'draft'
+  $('cnAI').value = site?.format.type === 'cnblogs' ? (site.format.isAigc ? 'yes' : 'no') : ''
+  $('cnSetup').open = false
+  if (special(target?.type)) $('repo').dataset.checked = JSON.stringify(target)
   $('delivery').querySelector('[value="keep"]').hidden = !target || github
-  $('delivery').value = !target ? 'export' : github ? 'github' : 'keep'
+  $('delivery').value = !target ? 'export' : github ? target.type : 'keep'
   $('repo').value = github ? target.repo : ''
   $('branch').value = github ? target.branch : ''
   $('visibility').value = github ? target.visibility : ''
-  setFormat(site?.format || { type: 'markdown' })
+  setFormat(site && !special(site.format.type) ? site.format : { type: 'markdown' })
   deliveryFields()
 }
 function manage(id) {
@@ -356,6 +420,14 @@ function checkConfig(next) {
   validateConfig(next)
   if (next.plugins?.length) throw Error('外部 JS 插件只在命令行加载。此页面不运行第三方脚本。')
   for (const [id, s] of Object.entries(next.sites)) {
+    if (special(s.publish?.type) || special(s.format.type)) {
+      if (s.format.type !== s.publish?.type) throw Error('托管或博客园发布方式与格式不一致')
+      validateDelivery(s.publish)
+      for (const other of Object.values(next.sites)) {
+        if (other !== s && other.publish?.repo?.toLowerCase() === s.publish.repo.toLowerCase())
+          throw Error('托管库和博客园需分别使用独立仓库，不能与其他站点重复')
+      }
+    }
     if (s.publish?.type === 'github') {
       const { type, ...options } = s.publish
       validateDestination(options)
@@ -401,13 +473,30 @@ $('setup').onsubmit = (e) => {
       type = $('format').value
     if (!$('choose').value && Object.hasOwn(cfg.sites, id)) throw Error('标识符已使用')
     const format = { type }
-    if (presets[type]) {
+    if (!special($('delivery').value) && presets[type]) {
       format.path = $('template').value.trim()
       format.fields = JSON.parse($('fields').value)
       if (type !== 'json') format.body = $('body').value
     }
     const site = { ...cfg.sites[id], label: $('label').value.trim(), format }
-    if ($('delivery').value === 'github') {
+    const kind = $('delivery').value
+    if (special(kind)) {
+      const checked = JSON.parse($('repo').dataset.checked || 'null')
+      if (
+        checked?.type !== kind ||
+        checked.repo !== $('repo').value.trim() ||
+        checked.branch !== $('branch').value ||
+        checked.visibility !== $('visibility').value
+      )
+        throw Error('请先完成仓库检查')
+      site.publish = checked
+      site.format = { type: kind }
+      if (kind === 'cnblogs') {
+        if (!$('cnAI').value) throw Error('请选择默认 AI 标识')
+        site.format.mode = $('cnMode').value
+        site.format.isAigc = $('cnAI').value === 'yes'
+      }
+    } else if ($('delivery').value === 'github') {
       site.publish = {
         type: 'github',
         repo: repositoryName($('repo').value),
@@ -503,7 +592,19 @@ account = accountUI({
     },
   },
 })
+serviceUI({
+  $,
+  el,
+  button,
+  download,
+  account,
+  workflow,
+  config: () => cfg,
+  slug: () => article?.slug,
+})
 publishingUI({
+  workflow,
+  download,
   account,
   $,
   el,

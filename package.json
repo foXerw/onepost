@@ -1,6 +1,6 @@
 {
   "name": "@foxerw/onepost",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Write Markdown once, publish to multiple blogs. A local-first editor and CLI with extensible formats and publishing plugins.",
   "type": "module",
   "license": "MIT",
@@ -29,7 +29,7 @@
   },
   "scripts": {
     "build": "node src/build.mjs",
-    "test": "node --test test/core.test.mjs test/node.test.mjs test/github.test.mjs test/sync.test.mjs",
+    "test": "node --test test/core.test.mjs test/node.test.mjs test/github.test.mjs test/sync.test.mjs test/delivery.test.mjs",
     "preview": "node src/cli.mjs article.md",
     "check": "npm run build && npm test"
   },

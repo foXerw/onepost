@@ -3,6 +3,8 @@
 <p align="center">
   <a href="https://foxerw.github.io/onepost/"><strong>打开在线编辑器</strong></a> ·
   <a href="https://github.com/foXerw/onepost/archive/refs/heads/main.zip">下载编辑器和源码</a> ·
+  <a href="docs/HOSTING.md">托管与订阅</a> ·
+  <a href="docs/CNBLOGS.md">博客园</a> ·
   <a href="docs/SYNC.md">跨设备同步</a> ·
   <a href="docs/GITHUB.md">网页发布</a> ·
   <a href="docs/PLUGINS.md">插件开发</a> ·
@@ -10,9 +12,21 @@
   <a href="docs/EN.md">English</a>
 </p>
 
-OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里写一篇文章，勾选站点，一次提交到多个 GitHub 仓库。你可以让个人博客收到全文、动态页收到摘要，也可以离线导出或通过插件接入自建 CMS。
+OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里写一篇文章，勾选托管库、博客园和自己的 GitHub 博客，一次确认发布。你可以让个人博客收到全文、动态页收到摘要，也可以离线导出或通过插件接入自建 CMS。
 
-![OnePost 离线编辑器，左侧是 Markdown 原稿，右侧是当前站点的内容预览](docs/editor.png)
+![同时勾选托管库与博客园，左侧是原稿，右侧是当前站点的预览](docs/services.png)
+
+## 选择文章的去向
+
+在「添加站点」配置一次，之后勾选需要的目标即可。可以在同一批次中混合使用。
+
+| 目标 | 首次配置 | 日常操作 |
+| --- | --- | --- |
+| [托管库](docs/HOSTING.md) | 绑定独立的内容仓库。各网站安装一份按规则生成的订阅脚本 | 发布或撤回文章，自动更新清单，可通知站点重新构建 |
+| [博客园](docs/CNBLOGS.md) | 在自己的私有交付仓库安装配套工作流，添加 CNBLOGS_PAT 密钥 | 选择非公开或公开审核，网页自动发起任务，直接查询回执 |
+| [GitHub 仓库](docs/GITHUB.md) | 选择博客、分支、格式与路径 | 按站点分别生成文件，直接提交到指定分支 |
+
+托管和博客园交付都只处理勾选后明确确认的文章。两者使用独立仓库，与[加密私稿](docs/SYNC.md)分开。博客园当前每个 slug 创建一次，修改已经提交的文章请使用博客园后台。
 
 ## 从浏览器发布到 GitHub
 
@@ -21,7 +35,7 @@ OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里�
 1. **连接 GitHub**。使用[细粒度令牌](https://github.com/settings/personal-access-tokens/new)，只授权博客仓库及可选的私有同步仓库，为 Contents 授予读写权限。
 2. **管理站点**。选择已有站点或添加站点，发布方式选「GitHub 仓库」。填写仓库名或网址，点「检查仓库」读取默认分支和可见性。核对输出路径，点「应用修改」。
 3. **写作与预览**。点「打开原稿」载入 Markdown，补齐文章信息。勾选本次的站点，点「看源码」逐站核对，完成后取消「草稿」。
-4. **发布到 GitHub**。核对仓库、分支、文件路径和公开范围，点「一键发布」。各站单独显示提交结果和链接。发生部分失败时可以只重试失败站点。
+4. **发布文章**。核对仓库、分支、文件路径和公开范围，点「一键发布」。各站单独显示提交结果和链接。发生部分失败时可以只重试失败站点。
 
 <img src="docs/publish.png" alt="在发布前核对两个 GitHub 仓库与各自的文件路径" width="760">
 
@@ -95,7 +109,7 @@ node onepost.cjs examples/sites/article.md --config examples/sites/onepost.json 
 | 自建 API 或特殊文件格式 | 通过 [插件 API v1](docs/PLUGINS.md) 接入，可用本地 JS 文件或已安装的 npm 插件包 |
 | 早期原型中的四个站点 | 使用[兼容配置](examples/legacy/onepost.json)，详见[迁移说明](docs/CONFIG.md#旧原型迁移) |
 
-`format` 决定生成什么，`publish` 决定文件送到哪里。两者可以独立组合。项目根目录的示例默认仅预览与导出。命令行发布必须显式指定 `--config` 与 `--publish`。GitHub 提交成功后还需由站点自己的构建流程完成上线。
+`format` 决定生成什么，`publish` 决定文件送到哪里。常规文件格式可以搭配不同发布器。托管与博客园使用各自固定的格式和网页发布流程。项目根目录的示例默认仅预览与导出。命令行发布必须显式指定 `--config` 与 `--publish`。GitHub 提交成功后还需由站点自己的构建流程完成上线。
 
 ## 插件示例
 
@@ -109,7 +123,7 @@ node onepost.cjs examples/plugin/article.md --config examples/plugin/onepost.jso
 
 ## 使用边界
 
-- 一站一篇生成一个文本文件。支持标准 Markdown 和完整 HTTPS 图片地址，暂不上传本地图片。编辑器不模拟各站的主题和代码高亮。
+- 普通文件发布每个站点生成一个文本文件。支持标准 Markdown 和完整 HTTPS 图片地址，暂不上传本地图片。编辑器不模拟各站的主题和代码高亮。
 - 发布前请检查全文、摘要、链接与源码。配置中的自定义字段只有显式映射才会进入内置模板。插件可以读取原稿，需另行审查。
 - 预检先于写入。没有跨站事务，移除目标不会撤下旧文章，公开 Git 历史也可能保留旧内容。请保留配置目录下的 `.onepost/` 版本记录。
 - 不要把令牌、私密草稿、整份分发包或真实站点配置提交到本仓库。

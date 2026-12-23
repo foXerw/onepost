@@ -90,7 +90,42 @@ function template(type, { article: a, options: o }) {
   }
 }
 
+// The delivery envelope intentionally excludes targets, arbitrary metadata and credentials.
+function delivery(kind, { article: a, options }) {
+  const cn = kind === 'cnblogs'
+  onlyKeys(options, cn ? ['mode', 'isAigc'] : [], kind)
+  if (cn)
+    assert(
+      ['draft', 'publish'].includes(options.mode) && typeof options.isAigc === 'boolean',
+      '请选择博客园可见范围和 AI 标识',
+    )
+  checkMarkdown(a.body)
+  const { slug, title, date, summary, tags, body, draft } = a
+  const doc = { version: 1, slug, title, date, summary, tags, body, draft }
+  if (cn) {
+    doc.mode = options.mode
+    doc.isAigc = a.meta?.isAigc ?? options.isAigc
+    assert(typeof doc.isAigc === 'boolean', 'meta.isAigc 请填 true 或 false')
+  } else if (a.link) doc.link = a.link
+  const text = JSON.stringify(doc, null, 2) + '\n'
+  assert(
+    !/github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[a-zA-Z0-9_]{20,}/.test(text),
+    '内容中疑似包含访问令牌',
+  )
+  const subtitle = cn
+    ? '博客园 · ' +
+      (doc.mode === 'draft' ? '非公开' : '提交公开审核') +
+      (doc.isAigc ? ' · AI 生成' : ' · 未标识 AI')
+    : '托管库 · ' + tags.join(' · ')
+  return {
+    path: 'onepost/' + (cn ? 'outbox' : 'articles') + '/' + slug + '.json',
+    text,
+    preview: { title, body, subtitle },
+  }
+}
 export const formats = {
+  hosted: (ctx) => delivery('hosted', ctx),
+  cnblogs: (ctx) => delivery('cnblogs', ctx),
   ...Object.fromEntries(Object.keys(presets).map((name) => [name, (ctx) => template(name, ctx)])),
   liveonlyonce({ article: a, options }) {
     onlyKeys(options, [], 'liveonlyonce')

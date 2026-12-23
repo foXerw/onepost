@@ -3,13 +3,22 @@ import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
 
 const read = (f) => readFileSync(f, 'utf8')
+const reader = await build({
+  entryPoints: ['src/integrations/subscribe.mjs'],
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'esm',
+  target: 'node20',
+})
 const ui = await build({
+  define: { __OP_SUBSCRIBE__: JSON.stringify(reader.outputFiles[0].text) },
   entryPoints: ['src/web/app.mjs'],
   bundle: true,
   write: false,
   minify: true,
   platform: 'browser',
-  loader: { '.md': 'text' },
+  loader: { '.md': 'text', '.yml': 'text', '.txt': 'text' },
   target: 'es2021',
 })
 const js = ui.outputFiles[0].text.replaceAll(/<\/script/gi, '<\\/script')

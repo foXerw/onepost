@@ -1,0 +1,154 @@
+# OnePost / CNBlogs v1. Install only in your own private delivery repository.
+name: OnePost · CNBlogs
+on:
+  repository_dispatch:
+    types: [onepost-cnblogs-v1]
+permissions:
+  contents: write
+jobs:
+  deliver:
+    if: >-
+      github.event.repository.private &&
+      !github.event.repository.fork &&
+      github.event.repository.owner.type == 'User' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Deliver an approved revision or refresh review status
+        shell: bash
+        env:
+          GH_WRITE: ${{ github.token }}
+          BLOG_PAT: ${{ secrets.CNBLOGS_PAT }}
+        run: |
+          python3 - <<'PY'
+          import base64, datetime, json, os, re, urllib.request, urllib.error, urllib.parse
+          env = os.environ
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          class AuthenticationDenied(Exception):
+              pass
+          def request(url, headers, data=None, *, method="GET", missing=False):
+              raw = None if data is None else json.dumps(data, ensure_ascii=False).encode()
+              req = urllib.request.Request(url, raw, headers, method=method)
+              req.add_header("Content-Type", "application/json")
+              try:
+                  with urllib.request.build_opener(NoRedirect).open(req, timeout=25) as response:
+                      value = json.loads(response.read(2_000_000))
+                      require(isinstance(value, dict), "响应格式异常")
+                      return value
+              except urllib.error.HTTPError as err:
+                  if err.code in (401, 403) and url == "https://i.cnblogs.com/openapi/v1/posts":
+                      raise AuthenticationDenied
+                  if missing and err.code == 404:
+                      return None
+                  raise SystemExit("请求被拒绝，HTTP " + str(err.code) + "。请检查回执和博客后台。")
+              except Exception:
+                  raise SystemExit("网络或响应异常。提交结果可能未知，请先检查回执和博客后台。")
+          def run():
+              with open(env["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+                  payload = json.load(f)["client_payload"]
+              slug, action, rev = payload["slug"], payload["action"], payload["sha"]
+              require(action in ("draft", "publish", "review") and re.fullmatch("[0-9a-f]{40}", rev), "无效指令")
+              require(0 < len(slug) <= 64 and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug), "slug 无效")
+              name = env["GITHUB_REPOSITORY"]
+              branch = env["GITHUB_REF_NAME"]
+              gh = {"Authorization": "Bearer " + env["GH_WRITE"], "Accept": "application/vnd.github+json"}
+              root = "https://api.github.com/repos/" + name
+              project = request(root, gh)
+              require(project.get("private") is True and project.get("visibility") == "private"
+                      and project.get("full_name") == name and project.get("default_branch") == branch
+                      and project.get("fork") is False, "限本人独立的私有交付仓库和默认分支")
+              folder = root + "/contents/"
+              path = "onepost/outbox/" + slug + ".json"
+              ledger = "onepost/receipts/" + slug + ".json"
+              def read(file):
+                  obj = request(folder + file + "?ref=" + urllib.parse.quote(branch, safe=""), gh, missing=True)
+                  if obj is None:
+                      return None, None
+                  require(obj.get("type") == "file" and obj.get("path") == file and obj.get("encoding") == "base64"
+                          and 0 < obj.get("size", 0) <= 1_000_000
+                          and re.fullmatch("[0-9a-f]{40}", obj.get("sha","")), "文件格式不受支持")
+                  try:
+                      value = json.loads(base64.b64decode(obj["content"]))
+                  except Exception:
+                      raise SystemExit("JSON 无效")
+                  require(isinstance(value, dict), "需要 JSON 对象")
+                  return value, obj["sha"]
+              def save(receipt, previous=None):
+                  content = base64.b64encode(json.dumps(receipt, indent=2).encode()).decode()
+                  data = {"message": "Record CNBlogs delivery for " + slug, "branch": branch, "content": content}
+                  if previous:
+                      data["sha"] = previous
+                  response = request(folder + ledger, gh, data, method="PUT")
+                  sha = response["content"]["sha"]
+                  require(re.fullmatch("[0-9a-f]{40}", sha), "请核对回执")
+                  return sha
+              def api(payload, suffix=""):
+                  result = request("https://i.cnblogs.com/openapi/v1/posts" + suffix,
+                      {"Authorization": "Bearer " + env["BLOG_PAT"], "Authorization-Type": "pat"},
+                      payload, method="POST")
+                  require(result.get("success") is True and isinstance(result.get("value"), dict),
+                          "博客园未返回成功。请到后台确认，勿重复提交。")
+                  return result["value"]
+              old, prior = read(ledger)
+              doc, source = read(path)
+              require(source == rev and doc and doc.get("slug") == slug, "内容版本已变化")
+              mode = doc["mode"]
+              require(mode in ("publish","draft") and doc.get("version") == 1, "不支持的请求")
+              if action == "review":
+                  require(old and old.get("source") == rev and old.get("status") == "submitted"
+                          and mode == old.get("mode") == "publish" and type(old.get("postId")) is int
+                          and old["postId"] > 0 and env["BLOG_PAT"], "无法查询审核状态")
+                  info = api({"postId": old["postId"]}, "/reviewStatus:check")
+                  status = info.get("reviewStatus")
+                  require(info.get("postId") == old["postId"] and type(status) is int and status in (0, 1, 2), "无效审核结果")
+                  save(dict(old, review=status, checked=env["GITHUB_RUN_ID"]), prior)
+                  return
+              require(action == mode and (old is None or (old.get("status") in ("setup", "denied") and old.get("source") == rev)),
+                      "已有回执或发布范围不符，禁止重发")
+              require(set(doc) == {"version","mode","isAigc","slug","title","date","summary","body","tags","draft"}
+                      and doc["draft"] is False and type(doc["isAigc"]) is bool, "草稿或字段不匹配")
+              for field, limit in (("title",180), ("summary",1000), ("body",500000)):
+                  s = doc[field]
+                  require(type(s) is str and s.strip() and len(s) <= limit, "原稿字段有误")
+              require(isinstance(doc["tags"], list) and len(doc["tags"]) <= 32
+                      and all(type(s) is str and 0 < len(s) <= 60 for s in doc["tags"]), "标签格式错误")
+              try:
+                  day = datetime.date.fromisoformat(doc["date"])
+              except Exception:
+                  raise SystemExit("日期无效")
+              require(day <= datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date(), "未来日期暂不允许发送，按北京时间核对")
+              payload = {"title": doc["title"], "body": doc["body"], "description": doc["summary"],
+                         "postFormat": "Markdown", "tags": doc["tags"], "isAigc": doc["isAigc"],
+                         "isPublished": mode == "publish"}
+              # A create-only claim precedes the POST. Never retry a possibly successful request.
+              receipt = {"status": "pending", "mode": mode, "source": rev, "run": env["GITHUB_RUN_ID"]}
+              if not env.get("BLOG_PAT"):
+                  save(dict(receipt, status="setup"), prior)
+                  return
+              pending = save(receipt, prior)
+              # Leave the claim in place on any ambiguous network result.
+              try:
+                  result = api(payload)
+                  pid = result.get("postId")
+                  require(type(pid) is int and pid > 0, "请在博客园核对结果")
+              except AuthenticationDenied:
+                  save(dict(receipt, status="denied"), pending)
+                  raise SystemExit("请检查博客园令牌和发布权限")
+              except (SystemExit, Exception):
+                  save(dict(receipt, status="unknown"), pending)
+                  raise SystemExit("结果未知，禁止自动重试，请在博客园确认")
+              print("CNBlogs post ID", pid)
+              link = result.get("postUrl")
+              if isinstance(link, str) and re.fullmatch(r"https://www\.cnblogs\.com/[a-zA-Z0-9_-]+/(?:p|articles)/[a-zA-Z0-9._-]+", link):
+                  receipt["url"] = link
+              save(dict(receipt, status="submitted", postId=pid), pending)
+          run()
+          PY

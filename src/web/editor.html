@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#154838" />
     <meta
       name="description"
-      content="OnePost 是一款在浏览器中运行的 Markdown 编辑器。写一篇原稿，预览各站版本，一键提交到多个 GitHub 博客。"
+      content="OnePost 是一款在浏览器中运行的 Markdown 编辑器。写一篇原稿，预览各站版本，一键发布到托管库、GitHub 博客和博客园。"
     />
     <link
       rel="icon"
@@ -40,7 +40,7 @@
           <button id="open" data-icon="open">打开原稿</button
           ><button id="save" data-icon="save">保存原稿</button
           ><button id="export" data-icon="box">导出 ZIP</button>
-          <button class="primary" id="publish" data-icon="send">发布到 GitHub</button>
+          <button class="primary" id="publish" data-icon="send">发布文章</button>
         </div>
       </nav>
     </header>
@@ -70,6 +70,10 @@
         </div>
       </div>
       <div class="sites" id="sites"></div>
+      <div id="services" class="row wrap" hidden>
+        <button class="text" id="openHub" data-icon="library">托管库与订阅</button>
+        <button class="text" id="openTasks" data-icon="history">博客园回执</button>
+      </div>
       <div class="panes">
         <section>
           <div class="bar">
@@ -112,6 +116,10 @@
       </div>
       <form id="setup">
         <label>站点<select id="choose"></select></label>
+        <div class="service-start" id="shortcuts">
+          <button type="button" id="hostStart" data-icon="library">托管库</button
+          ><button type="button" id="cnStart" data-icon="send">博客园</button>
+        </div>
         <div class="pair">
           <label
             >站点名称<input id="label" required maxlength="48" placeholder="例如 我的手记"
@@ -125,13 +133,63 @@
           /></label>
         </div>
         <div class="pair">
-          <label>文章格式<select id="format"></select></label>
+          <label id="formatLabel">文章格式<select id="format"></select></label>
           <label
             >发布方式<select id="delivery">
               <option value="export">仅导出 ZIP</option>
               <option value="github">GitHub 仓库</option>
+              <option value="hosted">托管库 · 站点订阅</option>
+              <option value="cnblogs">博客园 · 自动投递</option>
               <option value="keep" hidden>保留原发布器</option>
             </select></label
+          >
+        </div>
+        <div id="hostIntro" class="hint" hidden>
+          <strong>一次托管，多站订阅</strong>
+          <small
+            >每篇文章和选稿清单一起提交。只有勾选并确认发布的内容才会入库。公开仓库的全文与历史对所有人可见。</small
+          >
+          <a
+            href="https://github.com/new?name=onepost-content"
+            target="_blank"
+            rel="noopener noreferrer"
+            >新建独立内容仓库，勾选添加 README ↗</a
+          >
+          <label
+            >自动通知构建 · 可选<input
+              id="subscribers"
+              placeholder="owner/blog, owner/garden"
+              spellcheck="false"
+              autocomplete="off"
+          /></label>
+          <small
+            >只填写已配置 onepost-content-v1 事件的自有网站仓库。发布和撤回后自动通知，需各仓库
+            Contents 读写权限。<a
+              href="https://github.com/foXerw/onepost/blob/main/docs/HOSTING.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >接入说明 ↗</a
+            ></small
+          >
+        </div>
+        <div id="cnFields" hidden>
+          <div class="pair">
+            <label
+              >博客园发布范围<select id="cnMode">
+                <option value="draft">非公开保存</option>
+                <option value="publish">提交公开审核</option>
+              </select></label
+            >
+            <label
+              >默认 AI 标识<select id="cnAI">
+                <option value="">请按实际内容选择</option>
+                <option value="no">未标识 AI</option>
+                <option value="yes">AI 生成</option>
+              </select></label
+            >
+          </div>
+          <small
+            >可用原稿的 meta.isAigc 覆盖默认值。相同 slug 只创建一次，后续请到博客园编辑。</small
           >
         </div>
         <div id="remote" hidden>
@@ -157,6 +215,42 @@
               </select></label
             >
           </div>
+          <details id="cnSetup" hidden>
+            <summary>首次设置 · 只需一次</summary>
+            <ol>
+              <li>
+                <a
+                  href="https://github.com/new?name=onepost-delivery"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >创建个人私有交付仓库 ↗</a
+                >，添加 README，单独授权 GitHub 令牌 Contents 读写。填写仓库名后点「检查仓库」。
+              </li>
+              <li>
+                复制工作流，粘贴到
+                <a id="installLink" target="_blank" rel="noopener noreferrer">新建文件页 ↗</a
+                >，提交到默认分支。
+                <div class="row wrap">
+                  <button type="button" id="copyAction">复制工作流</button
+                  ><button type="button" id="saveAction">下载 YML</button>
+                </div>
+              </li>
+              <li>
+                <a
+                  href="https://account.cnblogs.com/settings/tokens"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >创建博客园令牌 ↗</a
+                >，在
+                <a id="secretLink" target="_blank" rel="noopener noreferrer">仓库 Secrets ↗</a>
+                添加 <code>CNBLOGS_PAT</code>。令牌只填到 GitHub。再点「检查仓库」。
+              </li>
+            </ol>
+            <small
+              >交付稿以明文保留在私有仓库中。请使用只有自己能写入的仓库，开启
+              Actions。不要使用私稿同步库或托管库。</small
+            >
+          </details>
           <small id="repoNote" role="status"></small>
         </div>
         <label id="pattern">输出路径<input id="template" placeholder="posts/{slug}.md" /></label>
@@ -315,6 +409,89 @@
         ><button class="primary" id="newDraft" data-icon="add">新建原稿</button>
       </div>
     </dialog>
+    <dialog id="hub" aria-labelledby="hubTitle">
+      <div class="top">
+        <h2 id="hubTitle">托管库与订阅</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <form id="hubForm">
+        <label>托管库<select id="hostChoice"></select></label>
+        <div class="pair">
+          <label
+            >订阅规则<select id="filterKind">
+              <option value="all">全部已托管文章</option>
+              <option value="tags">任一指定标签</option>
+              <option value="manual">手动选文</option>
+            </select></label
+          >
+          <label
+            >站点接收格式<select id="feedFormat">
+              <option value="astro">Markdown · description</option>
+              <option value="blog">Markdown · excerpt</option>
+              <option value="hugo">Markdown · summary</option>
+              <option value="json">JSON</option>
+            </select></label
+          >
+        </div>
+        <label hidden id="tagsLabel"
+          >标签 · 用逗号分隔<input id="filterTags" placeholder="例如 嵌入式, 精选"
+        /></label>
+        <label
+          >接收内容<select id="feedBody">
+            <option value="full">全文</option>
+            <option value="summary">摘要与原文链接（如有）</option>
+          </select></label
+        >
+        <div class="row">
+          <strong id="feedCount"></strong
+          ><button class="text" type="button" id="reloadHub">刷新</button>
+        </div>
+        <div id="hostList"></div>
+        <button type="button" class="text" hidden id="notifySites">重新通知站点构建</button>
+        <small id="hubNote" role="status"></small>
+        <details>
+          <summary>网站怎样自动接收新文章？</summary>
+          <p>
+            下载包含规则的订阅脚本，放到站点仓库，在构建前运行
+            <code>node onepost-subscribe.mjs</code>。使用 Node 20+ 和
+            Git，私有仓库需只读权限。每次构建取回最新选稿，默认输出到 onepost-feed 文件夹。
+          </p>
+          <p>订阅规则只控制展示。有仓库读取权限的人能看到所有文章。修改规则后请更换站点脚本。</p>
+        </details>
+        <div class="bottom">
+          <button id="saveScript" type="button">下载订阅脚本</button
+          ><button class="primary" id="feedZip" type="button">导出所选 ZIP</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="tasks" aria-labelledby="tasksTitle">
+      <div class="top">
+        <h2 id="tasksTitle">博客园回执</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <form id="taskForm">
+        <label>博客园站点<select id="taskSite"></select></label>
+        <label
+          >原稿标识 · slug<input
+            id="taskSlug"
+            maxlength="64"
+            required
+            placeholder="例如 morning-walk"
+        /></label>
+        <details id="outboxHistory">
+          <summary>选择历史稿件</summary>
+          <div id="sentSlugs"></div>
+        </details>
+        <div id="taskDetail" class="hint" role="status"></div>
+        <small
+          >交付成功后可按 slug 回查。公开提交还需平台审核。已交付稿件请在博客园后台修改。</small
+        >
+        <div class="bottom">
+          <button type="button" hidden id="checkReview">查询审核</button
+          ><button class="primary" id="reloadTask">刷新回执</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="release" aria-labelledby="releaseTitle">
       <div class="top">
         <h2 id="releaseTitle">确认发布</h2>
@@ -339,17 +516,17 @@
         GitHub」并验证细粒度令牌。可勾选加密记住令牌、同步私有仓库。换设备时用同一仓库和口令。
       </p>
       <p>
-        2. 点「管理站点」或「添加站点」，将发布方式改为 GitHub
-        仓库，填入仓库名，点「检查仓库」自动获取默认分支和可见性。核对格式、路径后应用修改。
+        2. 点「管理站点」或「添加站点」，选择 GitHub
+        仓库、托管库或博客园。博客园首次设置请按网页提示安装工作流。填入仓库名，点「检查仓库」自动获取默认分支和可见性。核对格式、路径后应用修改。
       </p>
       <p>
         3. 打开原稿，填写标题、日期、摘要和
         slug，选好站点，取消「草稿」。在「看源码」中核对各站将收到的内容。
       </p>
       <p>
-        4. 点「发布到
-        GitHub」，核对仓库与公开范围后一次提交。站点是否上线取决于各仓库的构建流程。提交会保留在 Git
-        历史中。
+        4.
+        点「发布文章」，核对仓库与公开范围后一次提交。站点是否上线取决于各仓库的构建流程。提交会保留在
+        Git 历史中。
       </p>
       <p>仍可直接导出 ZIP。LifeFolio 私人草稿仅可本地导出。文件夹和第三方插件发布请用命令行。</p>
     </dialog>

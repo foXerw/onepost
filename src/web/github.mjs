@@ -1,3 +1,4 @@
+import { createDelivery } from './delivery.mjs'
 import { privateRepo } from './private-repo.mjs'
 import { encode64 } from './vault.mjs'
 import { assert } from '../validation.mjs'
@@ -23,12 +24,12 @@ const problems = {
 // The credential never becomes a field on the session, configuration or a receipt.
 export async function connect(token) {
   assert(/^github_pat_[a-zA-Z0-9_]{20,250}$/.test(token), '请使用以 github_pat_ 开头的细粒度令牌')
-  async function request(path, body) {
+  async function request(path, body, method, optional) {
     const abort = new AbortController()
     const timer = setTimeout(() => abort.abort(), 30000)
     try {
       const result = await fetch('https://api.github.com/' + path, {
-        method: body ? 'PUT' : 'GET',
+        method: method || (body ? 'PUT' : 'GET'),
         credentials: 'omit',
         redirect: 'error',
         cache: 'no-store',
@@ -41,9 +42,10 @@ export async function connect(token) {
         },
         body: body ? JSON.stringify(body) : undefined,
       })
+      if (result.status === 404 && optional) return { data: null }
       if (!result.ok)
         return { error: problems[result.status] || 'GitHub 请求失败（' + result.status + '）' }
-      return { data: await result.json() }
+      return { data: result.status === 204 ? null : await result.json() }
     } catch {
       throw Error(
         body ? '提交结果未知，请核对 GitHub 后重试' : '无法连接 GitHub，请检查网络或稍后重试',
@@ -52,8 +54,8 @@ export async function connect(token) {
       clearTimeout(timer)
     }
   }
-  async function api(path, body) {
-    const { data, error } = await request(path, body)
+  async function api(path, body, method, optional) {
+    const { data, error } = await request(path, body, method, optional)
     if (error) throw Error(error)
     return data
   }
@@ -67,9 +69,16 @@ export async function connect(token) {
     return { id, repo: r.full_name, visibility: r.visibility, branch: r.default_branch }
   }
 
-  async function prepare({ file, publish }, receipts) {
+  const delivery = createDelivery(api, user)
+  async function prepare({ file, publish, workflow }, receipts) {
     assert(!file.private, '私人草稿只允许本地保存')
     const { type, ...options } = publish || {}
+    if (['hosted', 'cnblogs'].includes(type))
+      return delivery.prepareDelivery(file, publish, receipts, workflow)
+    assert(
+      !/^onepost\/(?:catalog\.json|articles\/|outbox\/|receipts\/)/i.test(file.path),
+      'onepost 交付路径已保留，请使用托管库或博客园发布方式',
+    )
     assert(type === 'github', '请先为站点配置 GitHub')
     validateDestination(options)
     const { repo, branch, visibility } = options
@@ -130,6 +139,7 @@ export async function connect(token) {
   return {
     login,
     inspect,
+    ...delivery,
     prepare,
     workspace: (repo, expected) => privateRepo(api, user, repo, expected),
   }
@@ -156,7 +166,7 @@ export async function publishBatch(session, jobs, receipts, notify) {
   }
   for (const { job, task } of pending) {
     if (blocked) notify(job, 'paused')
-    else if (!task.commit) notify(job, 'unchanged')
+    else if (!task.commit) notify(job, 'unchanged', task.info)
     else {
       notify(job, 'writing')
       try {

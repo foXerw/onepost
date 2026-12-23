@@ -7,6 +7,8 @@
 - 编辑器位于 `src/web/`。浏览器和命令行共用内容转换逻辑。
 - 第三方作者可以独立发布插件包，无需修改主仓库。请先阅读 [API v1](docs/PLUGINS.md)。
 
+运行完整测试还需 Git 和 Python 3。可用 `python3 test/cnblogs_workflow.py` 单独验证内嵌工作流逻辑，使用模拟请求，禁止填写真实凭据。博客园模板位于 `src/integrations/cnblogs.yml`，用户需在自己的交付仓库安装对应版本。
+
 可选浏览器测试需要 Playwright 和 Chromium。使用独立的开发目录执行以下命令。
 
 ```sh
@@ -15,6 +17,7 @@ npx playwright install chromium
 node test/browser.cjs
 node test/github-browser.cjs
 node test/sync-browser.cjs
+node test/delivery-browser.cjs
 ```
 
 可以用 `CHROMIUM` 环境变量指定已安装的浏览器。测试在隔离页面中读取本地构建。测试套件不访问真实博客、仓库或令牌。可在临时目录执行 `node onepost.cjs --help` 检查打包结果。
