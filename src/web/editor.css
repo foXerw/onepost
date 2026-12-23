@@ -1428,3 +1428,51 @@ details label {
     display: none;
   }
 }
+.editor-notice {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+#photoStatus {
+  color: var(--muted);
+}
+#photoStatus.error {
+  color: #aa3f1e;
+}
+#releaseImages {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  gap: 6px;
+}
+#releaseImages .row {
+  justify-content: space-between;
+}
+#releaseImages .row button {
+  padding: 2px 6px;
+}
+#releaseImages .target {
+  margin: 0;
+}
+#releaseImages small {
+  color: #815439;
+}
+.photo-strip {
+  display: flex;
+  overflow-x: auto;
+  gap: 8px;
+  min-width: 0;
+}
+.photo-strip img {
+  width: 88px;
+  height: 64px;
+  object-fit: contain;
+  flex: none;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#releaseImages {
+  grid-template-columns: minmax(0, 1fr);
+}
+#release .bottom #send {
+  white-space: normal;
+}

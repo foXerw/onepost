@@ -4,6 +4,7 @@ import { connect } from './github.mjs'
 import { assert } from '../validation.mjs'
 import { derive, draftID, same, unseal, readBox } from './vault.mjs'
 import { pair, reconcile, checkWorkspace } from './sync.mjs'
+import { fetchDraftImage } from './draft-images.mjs'
 import { loadProfile, saveProfile } from './device.mjs'
 
 const prefix = 'onepost.sha.v1.'
@@ -162,6 +163,8 @@ export function accountUI({ $, el, button, editor, download }) {
         editor.checkConfig,
         () => rev === version,
         restore,
+        editor.readPhoto,
+        status,
       )
       // The editor stays interactive while the network is slow. Never replace
       // a newer edit with an earlier in-flight snapshot.
@@ -175,6 +178,7 @@ export function accountUI({ $, el, button, editor, download }) {
       w.data = structuredClone(result.data)
       w.current = result.copies.get(w.current) || w.current
       if (updated) install()
+      editor.retryPhotos()
       version++
       await save()
       lastSync = stamp(Date.now())
@@ -242,6 +246,26 @@ export function accountUI({ $, el, button, editor, download }) {
         return false
       }
     },
+  }
+  // Only fetch an attachment referenced by the unlocked, authenticated
+  // workspace. Re-check ownership and visibility before each remote read.
+  async function remotePhoto(ref) {
+    const w = workspace(),
+      active = session,
+      key = archiveKey
+    const entry = w?.data.assets?.[ref]
+    if (!entry) return
+    assert(active, '此设备尚未缓存这张图片，请联网解锁私有仓库')
+    const remote = await active.workspace(w.link.repo, w.link)
+    assert(active === session && key === archiveKey, '工作区已切换')
+    const bytes = await fetchDraftImage(remote, key, ref, entry)
+    assert(
+      active === session &&
+        key === archiveKey &&
+        workspace()?.data.assets?.[ref]?.sha === entry.sha,
+      '图片已变更，请再次同步',
+    )
+    return bytes
   }
   async function beforePublish() {
     const w = workspace()
@@ -499,7 +523,11 @@ export function accountUI({ $, el, button, editor, download }) {
     busy(true)
     $('authError').textContent = ''
     try {
-      let next, key, remoteKey, active
+      let next,
+        key,
+        remoteKey,
+        active,
+        migratePhotos = false
       if (mode === 'unlock') {
         key = await derive(pass, readBox(record.box).salt)
         next = await unseal(key, 'device', record.box)
@@ -550,6 +578,10 @@ export function accountUI({ $, el, button, editor, download }) {
         active = await connect(token)
         if (sync || remember) {
           next = { login: active.login, token: remember ? token : undefined, auto: sync && auto }
+          if (state && !state.workspace && active.login === state.login) {
+            migratePhotos = true
+            next.imageHost = state.imageHost
+          }
           if (sync) {
             const paired = await pair(active, repo, pass, editor, (msg) => confirm(msg))
             if (!paired) return
@@ -563,7 +595,7 @@ export function accountUI({ $, el, button, editor, download }) {
       state = next
       deviceKey = key
       archiveKey = remoteKey
-      editor.onIdentity()
+      editor.onIdentity(migratePhotos)
       header()
       if (workspace()) {
         install()
@@ -684,6 +716,7 @@ export function accountUI({ $, el, button, editor, download }) {
     get session() {
       return session
     },
+    remotePhoto,
     get mediaKey() {
       return deviceKey
     },
@@ -716,6 +749,12 @@ export function accountUI({ $, el, button, editor, download }) {
     receipts,
     signIn,
     beforePublish,
+    async syncBeforeImages() {
+      const w = workspace()
+      if (!w) return
+      if (!same(w.base, w.data)) await synchronize()
+      await beforePublish()
+    },
     afterPublish,
   }
 }

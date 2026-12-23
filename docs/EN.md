@@ -15,7 +15,9 @@ Open [OnePost online](https://foxerw.github.io/onepost/) to start without instal
 
 ### Images
 
-Use **插图**, paste a screenshot or drop images in the editor. Open **图床** to configure your own initialized public GitHub repository, a self-hosted [imgbed](https://github.com/foXerw/imgbed) server or an HTTPS multipart upload endpoint with a JSON response. Review thumbnails and the destination before confirming. This makes the images public even for private posts. Uploaded URLs go into Markdown, ready to use across sites. Pending files and host credentials stay on this device. Save a local draft ZIP or finish the upload before switching devices. [Image guide in Chinese](IMAGES.md).
+Paste or drop images, or use **插图**. Enable private sync to encrypt each draft attachment in the browser. Another device using the same private repository and passphrase downloads and verifies images as you open a draft. Each encrypted blob gets a random filename under `onepost-assets/`. Its index lives inside the encrypted workspace. Text edits reuse existing blobs.
+
+Configure **图床** once per publishing device with an initialized public GitHub repository you own, [imgbed](https://github.com/foXerw/imgbed), or an HTTPS multipart API. Review the thumbnails and destination, then click **一键发布**. The editor checks the sites, uploads only referenced images, replaces the links and publishes. The images become public even for private posts and may remain public if a later commit fails. Host settings and credentials stay on the device. [Image guide in Chinese](IMAGES.md).
 
 ### Hosted collections and CNBlogs
 
@@ -30,7 +32,7 @@ Create an initialized private repository owned by your personal account, separat
 
 On another device enter the same repository and passphrase with its own token. Check **已同步** before switching devices. The optional 15-second idle sync never publishes an article. Simultaneous edits to the same manuscript produce a separate conflict copy. Site and receipt conflicts pause synchronization. Back up before resetting a device. The backup ZIP contains plaintext.
 
-Only the encrypted workspace goes into `onepost.v1.json`. The token is never included. The device and remote archives use separate salts, PBKDF2-SHA256 (600,000 rounds), and AES-256-GCM. Keep the passphrase safe. There is no password recovery. [Detailed instructions in Chinese](SYNC.md).
+The encrypted workspace goes into `onepost.v1.json` and encrypted images into `onepost-assets/`. Tokens are never included. The device and remote archives use separate salts, PBKDF2-SHA256 (600,000 rounds), and AES-256-GCM. Keep the passphrase safe. There is no password recovery. [Detailed instructions in Chinese](SYNC.md).
 
 ### CLI
 

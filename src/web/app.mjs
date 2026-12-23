@@ -1,15 +1,9 @@
 import { zipSync, strToU8 } from 'fflate'
 import { marked } from 'marked'
-import {
-  parseArticle,
-  retarget,
-  plan,
-  createRegistry,
-  validateConfig,
-  presets,
-  checkRelease,
-} from '../index.mjs'
-import { setDraft } from '../article.mjs'
+import { parseArticle, retarget, plan, createRegistry, validateConfig, presets } from '../index.mjs'
+import { assert } from '../validation.mjs'
+import { outputImages, assertResolved } from './release-images.mjs'
+import { checkReady, setDraft } from '../article.mjs'
 import { validateDestination } from '../publishers/github-shared.mjs'
 import { accountUI, localReceipts } from './account.mjs'
 import { imageUI } from './images.mjs'
@@ -93,6 +87,8 @@ let cfg = structuredClone(defaults),
   dirty = false,
   configDirty = false,
   media,
+  publishError,
+  needed = [],
   account
 function edited(fresh = false) {
   if (account?.paired) account.edit(fresh)
@@ -227,14 +223,20 @@ function update() {
   files = []
   article = null
   $('export').disabled = true
+  publishError = ''
+  needed = []
   try {
     article = parseArticle(source.value)
     files = plan(article, cfg, registry)
-    checkRelease(article)
-    $('export').disabled = false
+    checkReady(article)
+    needed = outputImages(article, files, source.value)
+    $('export').disabled = needed.length > 0
     $('notice').className = ''
-    $('notice').textContent = '已生成 ' + files.length + ' 份内容预览 · 请核对各站源码'
+    $('notice').textContent = needed.length
+      ? '一键发布将自动上传 ' + needed.length + ' 张配图。单独导出前请先上传。'
+      : '已生成 ' + files.length + ' 份内容预览 · 请核对各站源码'
   } catch (e) {
+    publishError = e.message
     showError(e.message)
   }
   for (const box of document.querySelectorAll('#sites input')) {
@@ -579,7 +581,9 @@ account = accountUI({
   editor: {
     checkConfig,
     hasOriginal,
-    onIdentity: () => media?.identity(),
+    onIdentity: (preserve) => media?.identity(preserve),
+    readPhoto: (ref) => media.readLocal(ref),
+    retryPhotos: () => media.retry(),
     source: () => source.value,
     initial: () => ({
       version: 1,
@@ -598,7 +602,7 @@ account = accountUI({
       if (source.value !== content) source.value = content
       replaceConfig({ version: 1, sites }, false)
       dirty = false
-      $('storageNote').textContent = '工作区已在本机加密。换设备前请确认同步完成。'
+      $('storageNote').textContent = '原稿和草稿图片随工作区加密同步。换设备前请确认已同步。'
     },
   },
 })
@@ -633,13 +637,31 @@ publishingUI({
   el,
   button,
   manage,
+  finalize(text) {
+    const revised = parseArticle(text)
+    checkReady(revised)
+    const outputs = plan(revised, cfg, registry)
+    assertResolved(outputs)
+    assert(
+      revised.slug === article.slug &&
+        outputs.length === files.length &&
+        outputs.every(
+          (file, i) =>
+            file.siteId === files[i].siteId && file.path === files[i].path && !file.private,
+        ),
+      '目标已更改，请重新确认',
+    )
+    return outputs
+  },
   snapshot: () => {
     update()
     return {
       files,
       cfg,
       article,
-      error: $('export').disabled ? $('notice').textContent : '',
+      error: publishError,
+      needed,
+      source: source.value,
       example:
         article?.body === parseArticle(sample).body &&
         article?.summary === parseArticle(sample).summary,

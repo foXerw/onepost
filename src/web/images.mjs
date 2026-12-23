@@ -63,7 +63,9 @@ export function imageUI({
   const dialog = $('media'),
     form = $('mediaForm'),
     tray = new Map(),
-    seen = new Set()
+    loading = new Map(),
+    failures = new Map()
+  let loadingQueue = Promise.resolve()
   const current = () => refs(source.value)
   const pending = () => current().length
   let host,
@@ -116,7 +118,7 @@ export function imageUI({
         : '请先选择图床并保存配置'
     $('uploadMedia').disabled =
       busy || !ready() || !pending() || current().some((ref) => !tray.has(ref))
-    $('uploadMedia').textContent = '确认公开上传' + (pending() ? ' · ' + pending() + ' 张' : '')
+    $('uploadMedia').textContent = '单独公开上传' + (pending() ? ' · ' + pending() + ' 张' : '')
   }
   function populate() {
     form.reset()
@@ -191,13 +193,22 @@ export function imageUI({
       list.append(card)
     }
     $('mediaLocal').textContent =
-      (key
-        ? '本机加密缓存，图片文件不参与跨设备同步。'
-        : '原图仅在本页暂存，离开前请保存原稿和图片。') +
-      '支持粘贴或拖入 PNG、JPEG、WebP、GIF，单张 ≤ 10 MiB。'
+      (account.paired
+        ? '草稿图片随原稿加密同步。'
+        : key
+          ? '本机加密缓存。'
+          : '原图仅在本页暂存，离开前请保存原稿和图片。') +
+      '一键发布时会自动上传所用配图。支持 PNG、JPEG、WebP、GIF，单张 ≤ 10 MiB。'
     toggle()
   }
-  function open() {
+  function open(after) {
+    const back = typeof after === 'function' ? after : null
+    $('mediaBack').textContent = back ? '返回发布' : '返回编辑'
+    $('mediaBack').onclick = () => {
+      dialog.close()
+      back?.()
+    }
+    retry()
     populate()
     $('mediaSettings').open = !ready()
     say()
@@ -216,7 +227,6 @@ export function imageUI({
   dialog.onclose = () => {
     $('mediaSecret').value = ''
   }
-  $('mediaBack').onclick = () => dialog.close()
   $('openMedia').onclick = open
   form.oninput = (e) => {
     changed = true
@@ -302,49 +312,100 @@ export function imageUI({
       URL.revokeObjectURL(item.preview)
       return existing
     }
+    failures.delete(item.ref)
     tray.set(item.ref, item)
     return item
   }
   async function cache(item) {
     if (key) await attachment(key, item.ref, encode64(item.bytes))
   }
-  async function restore(ref) {
-    const originalKey = key
+  async function readLocal(ref) {
+    const item = tray.get(ref)
+    if (item) return item.bytes
+    if (!key) return
+    const original = key
+    const box = await attachment(original, ref)
+    if (box && key === original) return decode64(await unseal(original, 'photo:' + ref, box))
+  }
+  async function restore(ref, originalKey) {
+    if (key !== originalKey || tray.has(ref) || !current().includes(ref)) return
+    let bytes
     try {
-      const box = await attachment(originalKey, ref)
-      if (!box || key !== originalKey) return
-      const bytes = decode64(await unseal(originalKey, 'photo:' + ref, box))
-      const item = await readImage(new Blob([bytes]))
-      if (key !== originalKey || item.ref !== ref) {
-        URL.revokeObjectURL(item.preview)
-        return
-      }
-      keep(item)
-      update()
+      bytes = await readLocal(ref)
     } catch {
-      showError('本机图片无法恢复，请重新添加原图')
-    } finally {
-      render()
+      if (!account.paired) throw Error('本机缓存无法解锁，请重新插入原图')
     }
+    const cached = !!bytes
+    if (!cached) bytes = await account.remotePhoto(ref)
+    assert(bytes, '缺少图片，请在原设备同步或重新选择同一文件')
+    if (key !== originalKey) return
+    if (!current().includes(ref)) return
+    const item = await readImage(new Blob([bytes]))
+    if (key !== originalKey || item.ref !== ref) {
+      URL.revokeObjectURL(item.preview)
+      throw Error('图片校验未通过')
+    }
+    keep(item)
+    if (!cached) await cache(item)
+  }
+  function load(ref) {
+    if (tray.has(ref) || !key) return Promise.resolve()
+    if (loading.has(ref)) return loading.get(ref)
+    const originalKey = key
+    // Decode sequentially to avoid spiking memory on mobile.
+    const task = loadingQueue
+      .then(() => restore(ref, originalKey))
+      .catch((e) => {
+        if (key === originalKey) failures.set(ref, e.message)
+      })
+      .finally(() => {
+        if (loading.get(ref) !== task) return
+        loading.delete(ref)
+        if (current().includes(ref)) {
+          update()
+          render()
+        }
+      })
+    loadingQueue = task
+    loading.set(ref, task)
+    return task
+  }
+  function retry() {
+    failures.clear()
+    refresh()
   }
   function refresh() {
-    $('mediaCount').hidden = !pending()
-    $('mediaCount').textContent = pending()
-    if (key)
-      for (const ref of current())
-        if (!seen.has(ref) && !tray.has(ref)) {
-          seen.add(ref)
-          restore(ref)
-        }
+    const list = current()
+    $('mediaCount').hidden = !list.length
+    $('mediaCount').textContent = list.length
+    const info = $('photoStatus')
+    info.hidden = !list.length
+    if (!list.length) return
+    const missing = list.filter((ref) => !tray.has(ref))
+    if (key) for (const ref of missing) if (!failures.has(ref)) load(ref)
+    const failed = missing.find((ref) => failures.has(ref))
+    info.textContent = failed
+      ? failures.get(failed)
+      : missing.length
+        ? key
+          ? '读取草稿图片中 · ' + missing.length + ' 张'
+          : '缺少图片，请重新选择原图'
+        : (account.paired ? '随原稿加密同步' : '图片留在本机') + ' · 发布时自动上传所用配图'
+    info.classList.toggle('error', !!failed)
   }
-  function identity() {
-    if (key && key !== account.mediaKey) {
+  function identity(keepCurrent = false) {
+    if (key && key !== account.mediaKey && !keepCurrent) {
       for (const item of tray.values()) URL.revokeObjectURL(item.preview)
       tray.clear()
-      seen.clear()
+      loading.clear()
+      failures.clear()
+      $('mediaList').replaceChildren()
     }
     const previous = key
     key = account.mediaKey
+    failures.clear()
+    const previousHost = host
+    const temporary = secret
     secret = account.imageHost?.secret || ''
     host = account.imageHost?.config
     if (!key) {
@@ -358,7 +419,15 @@ export function imageUI({
         host = undefined
       }
     }
-    if (key && !previous)
+    if (
+      !previous &&
+      !key &&
+      account.session &&
+      host &&
+      JSON.stringify(previousHost) === JSON.stringify(host)
+    )
+      secret = temporary
+    if (key && (!previous || keepCurrent))
       for (const item of tray.values())
         cache(item).catch(() => showError('本机图片未能加密保存，请备份原稿'))
     if (dialog.open) {
@@ -404,8 +473,11 @@ export function imageUI({
       }
       assert(source.value === before, '原稿已更改，图片已暂存，可从图床重新插入')
       if (links.length) insert([...new Set(links)])
-      else update()
-      if (dialog.open) say('仅在本机，确认后才会上传。')
+      else {
+        if (account.paired) edited()
+        update()
+      }
+      if (dialog.open) say('已加入草稿，发布时会自动上传。')
     } catch (e) {
       if (dialog.open) say(e.message, true)
       else showError(e.message)
@@ -438,45 +510,71 @@ export function imageUI({
       add(Array.from(e.dataTransfer.files))
     }
   }
-  $('uploadMedia').onclick = async () => {
-    if (busy || reading || !ready() || !pending()) return
-    const before = source.value
-    const items = current().map((ref) => tray.get(ref))
-    lock(true)
-    let completed = 0
-    try {
-      assert(!account.syncing && !account.conflict, '请先完成同步或核对冲突副本')
-      assert(items.every(Boolean), '缺少图片，请在原设备上传或重新添加同一文件')
-      // Only replace the editor text after every file has a URL. Keep receipts in
-      // memory so a retry never resends already acknowledged multipart requests.
-      const destination = JSON.stringify(host)
-      let text = before
-      for (const item of items) {
-        if (host.kind === 'imgbed') {
-          assert(host.types.includes(formats[item.ext]), '当前 imgbed 不接受 ' + formats[item.ext])
-          assert(item.blob.size <= host.limit * 1024 * 1024, '图片超过当前图床的大小限制')
-        }
+  function destination() {
+    if (!host) return
+    const connected = host.kind === 'github' ? account.session : host.auth === 'none' || secret
+    return { host, label: target(), connected: !!connected }
+  }
+  async function prepare(list) {
+    assert(!reading && !account.syncing && !account.conflict, '请等待图片读取完成并核对同步状态')
+    for (const ref of list) if (!tray.has(ref)) await load(ref)
+    const items = list.map((ref) => {
+      const item = tray.get(ref)
+      assert(item, failures.get(ref) || '缺少图片，请在原设备同步或重新插入同一文件')
+      if (host?.kind === 'imgbed') {
+        assert(host.types.includes(formats[item.ext]), '当前 imgbed 不接受 ' + formats[item.ext])
+        assert(item.blob.size <= host.limit * 1024 * 1024, '图片超过当前图床的大小限制')
       }
+      return item
+    })
+    return items
+  }
+  // Both manual uploads and one-click publication stage the substitutions.
+  // Reuse acknowledged requests while the page remains open.
+  async function upload({ list, before, provider }, report) {
+    const items = await prepare(list)
+    const destinationKey = JSON.stringify(provider)
+    let text = before,
+      completed = 0
+    try {
       for (const item of items) {
-        say('正在上传 ' + (completed + 1) + ' / ' + items.length + ' …')
-        let url = item.links.get(destination)
+        assert(
+          source.value === before && provider === host && destination()?.connected,
+          '原稿或图床已变化，请重新核对',
+        )
+        report('正在上传配图 ' + (completed + 1) + ' / ' + items.length + ' …')
+        let url = item.links.get(destinationKey)
         if (!url) {
           url =
-            host.kind === 'github'
-              ? await account.session.uploadImage(host, item)
-              : await postImage(host, secret, item)
-          item.links.set(destination, url)
+            provider.kind === 'github'
+              ? await account.session.uploadImage(provider, item)
+              : await postImage(provider, secret, item)
+          item.links.set(destinationKey, url)
         }
         completed++
         text = text.replaceAll(item.ref, () => url)
       }
-      assert(source.value === before, '原稿已变化，请重新核对')
-      source.value = text
-      edited()
-      update()
-      say('已替换 ' + completed + ' 张图片的链接。可返回编辑，预览各站内容。')
+      assert(source.value === before && provider === host, '原稿或图床已变化，请重新核对')
+      return text
     } catch (e) {
-      say(e.message + ' 已完成 ' + completed + ' 张，原稿未改动。重试将复用成功结果。', true)
+      throw Error(e.message + ' 已完成 ' + completed + ' 张，原稿未改动。重试将复用成功结果。')
+    }
+  }
+  function apply(before, text) {
+    assert(source.value === before, '原稿已更改，请重新核对')
+    source.value = text
+    edited()
+    update()
+  }
+  $('uploadMedia').onclick = async () => {
+    if (busy || reading || !ready() || !pending()) return
+    const batch = { list: current(), before: source.value, provider: host }
+    lock(true)
+    try {
+      apply(batch.before, await upload(batch, say))
+      say('已替换 ' + batch.list.length + ' 张图片的链接。可返回编辑，预览各站内容。')
+    } catch (e) {
+      say(e.message, true)
     } finally {
       lock(false)
       render()
@@ -487,7 +585,11 @@ export function imageUI({
       tray.get(token.href) ||
       [...tray.values()].find((it) => [...it.links.values()].includes(token.href))
     if (!item) {
-      if (token.href.startsWith(placeholder)) return el('span', '〔本机图片 · 请在图床中补齐原图〕')
+      if (token.href.startsWith(placeholder))
+        return el(
+          'span',
+          loading.has(token.href) ? '〔正在解密配图…〕' : '〔草稿图片 · 请在图床中补齐原图〕',
+        )
       try {
         const a = el('a', '查看配图 · ' + (token.text || '打开原图') + ' ↗')
         a.href = publicURL(token.href)
@@ -527,5 +629,18 @@ export function imageUI({
     $('mediaSecret').value = ''
   })
   identity()
-  return { refresh, open, pending, identity, preview, backup }
+  return {
+    refresh,
+    retry,
+    readLocal,
+    open,
+    pending,
+    identity,
+    preview,
+    backup,
+    destination,
+    prepare,
+    upload,
+    apply,
+  }
 }

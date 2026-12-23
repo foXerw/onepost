@@ -151,7 +151,7 @@ export async function connect(token) {
 
 // Preflight the entire selection, then serialize writes (GitHub Contents API).
 // A retry can pass just the original failed jobs without touching completed sites.
-export async function publishBatch(session, jobs, receipts, notify) {
+export async function preflightBatch(session, jobs, receipts, notify) {
   const pending = []
   const keys = new Set()
   let blocked = false
@@ -168,9 +168,20 @@ export async function publishBatch(session, jobs, receipts, notify) {
       notify(job, 'blocked', { error: e.message })
     }
   }
+  if (blocked) {
+    for (const { job } of pending) notify(job, 'paused')
+    return null
+  }
+  return pending
+}
+export async function publishBatch(session, jobs, receipts, notify) {
+  // Even if a caller skips the review UI, never commit a draft image marker.
+  for (const job of jobs)
+    assert(!/onepost\.invalid\/assets\//i.test(job.file.text), '图片链接尚未替换')
+  const pending = await preflightBatch(session, jobs, receipts, notify)
+  if (!pending) return
   for (const { job, task } of pending) {
-    if (blocked) notify(job, 'paused')
-    else if (!task.commit) notify(job, 'unchanged', task.info)
+    if (!task.commit) notify(job, 'unchanged', task.info)
     else {
       notify(job, 'writing')
       try {

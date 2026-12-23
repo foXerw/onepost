@@ -1,6 +1,7 @@
 import { workflowPath } from './delivery.mjs'
 import { receiptLabel, addPostLink } from './services.mjs'
-import { publishBatch } from './github.mjs'
+import { assert } from '../validation.mjs'
+import { preflightBatch, publishBatch } from './github.mjs'
 import { validateRepo } from '../publishers/github-shared.mjs'
 
 export const repositoryName = (text) =>
@@ -19,6 +20,7 @@ export function publishingUI({
   button,
   manage,
   snapshot,
+  finalize,
   account,
   workflow,
   download,
@@ -193,25 +195,68 @@ export function publishingUI({
     }
   })
 
-  async function send(jobs) {
+  function verifyReview(batch) {
+    const now = snapshot()
+    assert(
+      !now.error &&
+        batch.before === now.source &&
+        JSON.stringify(now.cfg) === batch.config &&
+        batch.provider === media.destination()?.host,
+      '文章、站点或图床已变化，请返回编辑并重新核对',
+    )
+  }
+  async function send(jobs, batch) {
     const { session, receipts } = account
     if (busy || !session) return
     const retry = jobs.filter((j) => !['written', 'unchanged'].includes(j.state))
     setBusy(true)
     action.textContent = '发布中…'
     hint.textContent = '正在检查所有目标。请保持页面打开。'
-    let outcome = ''
+    let outcome = '',
+      staged,
+      uploaded = false
+    const report = (message) => {
+      hint.textContent = message
+    }
+    const notify = (job, state, info) => {
+      status(job, state, info)
+      if (state === 'writing') report('正在逐站提交，请保持页面打开。')
+    }
     try {
       await account.beforePublish()
-      await publishBatch(session, retry, receipts, (job, state, info) => {
-        status(job, state, info)
-        if (state === 'writing') hint.textContent = '正在逐站提交，请保持页面打开。'
-      })
-      if (retry.some((j) => j.state === 'written')) outcome = await account.afterPublish()
+      if (batch) {
+        verifyReview(batch)
+        await media.prepare(batch.list)
+        // This first pass is read-only. Discard its closures: they still
+        // contain draft placeholders, and the remote state can change.
+        if (await preflightBatch(session, retry, receipts, notify)) {
+          if (account.paired) {
+            report('正在保存加密原稿与图片…')
+            await account.syncBeforeImages()
+          }
+          verifyReview(batch)
+          staged = await media.upload(batch, report)
+          uploaded = true
+          verifyReview(batch)
+          const files = finalize(staged)
+          await account.beforePublish()
+          verifyReview(batch)
+          for (const job of retry) job.file = files.find((f) => f.siteId === job.file.siteId)
+          report('图片已就绪，正在复核各站最终版本…')
+        }
+      }
+      if (!batch || staged) await publishBatch(session, retry, receipts, notify)
+      const accepted = retry.some((j) => ['written', 'unchanged'].includes(j.state))
+      if (staged && accepted) {
+        media.apply(batch.before, staged)
+        batch = undefined
+      }
+      if (retry.some((j) => j.state === 'written') || (staged && accepted))
+        outcome = await account.afterPublish()
     } catch (e) {
-      hint.textContent = e.message
-      action.textContent = '返回编辑'
-      action.onclick = () => release.close()
+      hint.textContent = (uploaded ? '图片已公开。' : '') + e.message
+      action.textContent = batch ? '重试发布' : '返回编辑'
+      action.onclick = batch ? () => send(jobs, batch) : () => release.close()
       return
     } finally {
       setBusy(false)
@@ -227,7 +272,7 @@ export function publishingUI({
           ? '已发起交付'
           : '发布完成'
     hint.textContent = blocked
-      ? '本轮没有写入。请检查标记的站点，修正后再试。'
+      ? '本轮未提交文章。请检查标记的站点，修正后再试。'
       : '已提交 ' +
         count('written') +
         ' 个，内容相同 ' +
@@ -237,15 +282,40 @@ export function publishingUI({
         ' 个。站点上线进度请查看各仓库的部署记录。'
     if (!blocked && jobs.some((j) => j.publish.type === 'cnblogs'))
       hint.textContent += ' 博客园以回执为准，发起任务不代表公开成功。'
+    if (uploaded)
+      hint.textContent += batch ? ' 图片已公开，原稿未改动。' : ' 已将公开图片链接写回原稿。'
     hint.textContent += outcome
     action.textContent = blocked ? '重新检查并发布' : failed ? '仅重试失败站点' : '完成'
-    action.onclick = blocked || failed ? () => send(jobs) : () => release.close()
+    action.onclick = blocked || failed ? () => send(jobs, batch) : () => release.close()
   }
 
   function review() {
     if (busy) return
     const { session } = account
-    const { files, cfg, article, error, example } = snapshot()
+    const { files, cfg, article, error, example, needed, source } = snapshot()
+    const destination = media.destination()
+    const batch = needed.length
+      ? { list: needed, before: source, config: JSON.stringify(cfg), provider: destination?.host }
+      : undefined
+    const panel = $('releaseImages')
+    panel.hidden = !batch
+    panel.replaceChildren()
+    action.disabled = false
+    const configureImages = () => {
+      release.close()
+      media.open(review)
+    }
+    if (batch) {
+      const line = el('div', '', 'row')
+      const manageImages = button('图床设置', configureImages)
+      manageImages.className = 'text'
+      line.append(el('strong', '将公开 ' + needed.length + ' 张配图'), manageImages)
+      panel.append(
+        line,
+        el('div', destination?.label || '请先配置图床', 'target'),
+        el('small', '图片会先公开，即使文章是私密的或之后提交失败。请核对截图和照片定位信息。'),
+      )
+    }
     $('releaseTitle').textContent = '确认发布'
     $('byline').textContent =
       'GitHub  /  ' +
@@ -321,16 +391,16 @@ export function publishingUI({
         ? '正在同步，请稍后重新核对内容。'
         : '请先核对原稿库中的冲突副本。'
       action.hidden = true
-    } else if (error && media?.pending()) {
-      hint.textContent = error
-      action.textContent = '核对并上传图片'
-      action.onclick = () => {
-        release.close()
-        media.open()
-      }
     } else if (error) {
       hint.textContent = error
       action.hidden = true
+    } else if (
+      batch &&
+      (!destination || (!destination.connected && destination.host.kind !== 'github'))
+    ) {
+      hint.textContent = '在本机设置一次图床，保存后点「返回发布」即可继续。'
+      action.textContent = '设置图床'
+      action.onclick = configureImages
     } else if (unconfigured.length) {
       hint.textContent = '请为上方站点配置 GitHub，或返回编辑取消勾选。不会跳过任何已选站点。'
       action.hidden = true
@@ -348,7 +418,34 @@ export function publishingUI({
       )
         ? '一键发布并提交公开审核'
         : '一键发布 · ' + jobs.length + ' 站'
-      action.onclick = () => send(jobs)
+      action.onclick = () => send(jobs, batch)
+      if (batch) {
+        const label = action.textContent
+        action.textContent = '正在核对图片…'
+        action.disabled = true
+        const strip = el('div', '', 'photo-strip')
+        panel.insertBefore(strip, panel.lastElementChild)
+        media
+          .prepare(needed)
+          .then((items) => {
+            if (!strip.isConnected) return
+            for (const item of items) {
+              const image = el('img')
+              image.src = item.preview
+              image.alt = '待公开配图'
+              strip.append(image)
+            }
+            action.textContent = label + ' · 含配图'
+            action.disabled = false
+          })
+          .catch((e) => {
+            if (!strip.isConnected) return
+            hint.textContent = e.message
+            action.textContent = '检查图片'
+            action.disabled = false
+            action.onclick = configureImages
+          })
+      }
     }
     if (!release.open) release.showModal()
     release.scrollTop = 0

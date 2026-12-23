@@ -43,6 +43,41 @@ export async function privateRepo(api, user, repo, expected) {
   return {
     link,
     sha: entry?.sha,
+    async writeImage(id, bytes) {
+      assert(
+        /^[a-f0-9-]{36}$/.test(id) && bytes.length > 28 && bytes.length <= 10 * 1024 * 1024 + 28,
+        '草稿图片大小或标识无效',
+      )
+      const target = 'onepost-assets/' + id + '.bin'
+      assert(same(await verify(), link), '私有仓库身份已变更')
+      // No SHA on creation. Never overwrite any existing path, even on retry.
+      const result = await api(root + '/contents/' + target, {
+        message: 'Store encrypted OnePost attachment',
+        branch: link.branch,
+        content: encode64(bytes),
+      })
+      assert(
+        result.content?.path === target &&
+          validSha(result.content.sha) &&
+          validSha(result.commit?.sha),
+        '图片保存结果未知，请重新同步',
+      )
+      return result.content.sha
+    },
+    async readImage({ sha, size }) {
+      assert(
+        validSha(sha) && Number.isSafeInteger(size) && size > 0 && size <= 10 * 1024 * 1024,
+        '无效的草稿图片',
+      )
+      const blob = await api(root + '/git/blobs/' + sha)
+      assert(
+        blob.sha === sha && blob.encoding === 'base64' && typeof blob.content === 'string',
+        '私有仓库图片版本不符',
+      )
+      const cipher = decode64(blob.content)
+      assert(cipher.length === size + 28, '私有仓库图片不完整')
+      return cipher
+    },
     async read() {
       assert(entry, '远程工作区不存在')
       const blob = await api(root + '/git/blobs/' + entry.sha)

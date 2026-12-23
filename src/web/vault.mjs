@@ -58,11 +58,36 @@ const params = (iv, purpose) => ({
   iv,
   additionalData: bytes(format + '/' + purpose),
 })
+// Binary envelope for Git blobs. The archive key and authenticated context
+// are the same as the manifest's, with a distinct purpose for every image.
+export async function encryptPhoto({ key }, purpose, bytes) {
+  const iv = random(12)
+  const encrypted = await crypto.subtle.encrypt(params(iv, purpose), key, bytes)
+  const result = new Uint8Array(12 + encrypted.byteLength)
+  result.set(iv)
+  result.set(new Uint8Array(encrypted), 12)
+  return result
+}
+export async function decryptPhoto({ key }, purpose, bytes) {
+  try {
+    return new Uint8Array(
+      await crypto.subtle.decrypt(params(bytes.subarray(0, 12), purpose), key, bytes.subarray(12)),
+    )
+  } catch {
+    throw Error('私有仓库图片校验失败，请检查口令和文件完整性')
+  }
+}
+
 export async function seal({ key, salt }, purpose, data) {
   const iv = random(12)
   const plain = bytes(JSON.stringify(data))
   assert(
-    plain.length <= (purpose === 'device' ? 32 * 1024 * 1024 : archiveLimit),
+    plain.length <=
+      (purpose === 'device'
+        ? 32 * 1024 * 1024
+        : purpose.startsWith('photo:')
+          ? 14 * 1024 * 1024
+          : archiveLimit),
     '工作区超过容量限制，请先导出备份',
   )
   const cipher = await crypto.subtle.encrypt(params(iv, purpose), key, plain)
@@ -102,7 +127,7 @@ export function same(left, right) {
   )
 }
 export function validateData(data, checkConfig) {
-  onlyKeys(data, ['version', 'drafts', 'sites', 'receipts', 'history'], '工作区')
+  onlyKeys(data, ['version', 'drafts', 'sites', 'receipts', 'history', 'assets'], '工作区')
   assert(data.version === 1, '不支持的工作区版本')
   checkConfig({ version: 1, sites: data.sites })
   for (const [id, draft] of Object.entries(record(data.drafts, '原稿'))) {
@@ -135,6 +160,18 @@ export function validateData(data, checkConfig) {
         h.time > 0 &&
         h.time < 8640000000000000,
       '无效的发布历史',
+    )
+  }
+  for (const [ref, entry] of Object.entries(record(data.assets ?? {}, '草稿图片'))) {
+    onlyKeys(entry, ['id', 'sha', 'size'], '图片索引')
+    assert(
+      /^https:\/\/onepost\.invalid\/assets\/[a-f0-9]{64}\.(?:png|jpg|webp|gif)$/.test(ref) &&
+        isID(entry.id) &&
+        validSha(entry.sha) &&
+        Number.isSafeInteger(entry.size) &&
+        entry.size > 0 &&
+        entry.size <= 10 * 1024 * 1024,
+      '无效的草稿图片索引',
     )
   }
   const serialized = JSON.stringify(data)
@@ -180,5 +217,8 @@ export function mergeData(base, local, remote) {
     }
     data[group] = Object.fromEntries(result)
   }
+  // The same fingerprint denotes the same plaintext. Prefer the cloud copy
+  // on concurrent inserts, retaining images from conflicting local drafts.
+  if (local.assets || remote.assets) data.assets = { ...local.assets, ...remote.assets }
   return { data, copies }
 }

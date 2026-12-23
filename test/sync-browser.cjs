@@ -1,4 +1,5 @@
 // Separate browser contexts simulate two devices. No live network or credentials.
+// Set SYNC_IMAGES=1 for the photo handoff and one-click publication scenario.
 const { chromium } = require('playwright')
 const { randomBytes } = require('node:crypto')
 const assert = require('node:assert/strict')
@@ -10,6 +11,10 @@ const files = new Map(),
   requests = [],
   errors = []
 let writes = 0
+const assets = new Map()
+let uploads = 0,
+  blockSite = false,
+  brokenPhoto = false
 async function device(browser, width) {
   const p = await browser.newPage({ viewport: { width, height: width > 700 ? 960 : 844 } })
   const token = 'github_pat_' + randomBytes(28).toString('hex')
@@ -30,6 +35,19 @@ async function device(browser, width) {
       route.fulfill({ json, status, headers: { 'access-control-allow-origin': '*' } })
     if (url.href === 'https://onepost.test/onepost/')
       return route.fulfill({ path: html, contentType: 'text/html' })
+    if (url.origin === 'https://img.test') {
+      if (req.headers()['x-auth-token'] !== 'upload-fixture' || req.headers().authorization)
+        return bad()
+      if (url.pathname === '/api/upload/info')
+        return reply({ baseURL: url.origin, maxSizeMB: 5, allowedTypes: ['png'] })
+      if (url.pathname === '/api/upload' && req.method() === 'POST') {
+        uploads++
+        return uploads === 2
+          ? reply({}, 503)
+          : reply({ url: 'https://img.test/objects/' + uploads + '.png' })
+      }
+      return bad()
+    }
     if (
       url.origin !== 'https://api.github.com' ||
       req.headers().authorization !== 'Bearer ' + token ||
@@ -53,7 +71,7 @@ async function device(browser, width) {
         full_name: user + '/' + name,
         visibility: priv ? 'private' : 'public',
         default_branch: 'main',
-        permissions: { push: true },
+        permissions: { push: priv || !blockSite },
       })
     if (sub === 'branches/main')
       return reply({ name: 'main', commit: { sha: sha(1), commit: { tree: { sha: sha(2) } } } })
@@ -71,6 +89,12 @@ async function device(browser, width) {
             ]
           : [],
       })
+    if (priv && sub.startsWith('git/blobs/') && assets.has(sub.slice(10))) {
+      const asset = assets.get(sub.slice(10))
+      const bytes = Buffer.from(asset.content, 'base64')
+      if (brokenPhoto) bytes[17] ^= 1
+      return reply({ ...asset, content: bytes.toString('base64'), encoding: 'base64' })
+    }
     if (priv && data && sub === 'git/blobs/' + data.sha)
       return reply({ ...data, encoding: 'base64' })
     if (sub.startsWith('contents/')) {
@@ -79,6 +103,21 @@ async function device(browser, width) {
         return reply({ ...data, type: 'file', encoding: 'base64' })
       if (req.method() !== 'PUT') return bad()
       const body = req.postDataJSON()
+      if (priv && /^onepost-assets\/[a-f0-9-]{36}\.bin$/.test(target)) {
+        const bytes = Buffer.from(body.content, 'base64')
+        if (
+          body.sha ||
+          bytes.includes('PNG') ||
+          bytes.includes('onepost.invalid') ||
+          bytes.includes('fixture') ||
+          bytes.includes('手记') ||
+          body.branch !== 'main'
+        )
+          return bad()
+        const id = sha(400 + assets.size)
+        assets.set(id, { sha: id, content: body.content, path: target })
+        return reply({ commit: { sha: sha(300) }, content: { sha: id, path: target } })
+      }
       if (body.sha !== data?.sha || body.branch !== 'main') return bad()
       const text = Buffer.from(body.content, 'base64').toString()
       if ([token, pass].some((k) => text.includes(k))) return bad()
@@ -86,6 +125,8 @@ async function device(browser, width) {
         if (
           target !== 'onepost.v1.json' ||
           text.includes('river') ||
+          text.includes('onepost.invalid') ||
+          text.includes('upload-fixture') ||
           text.includes('手记') ||
           !JSON.parse(text).ciphertext
         )
@@ -195,6 +236,124 @@ async function device(browser, width) {
   }
   return { p, pair, sync, publish, shot, inspect, authorize, rememberOnly }
 }
+async function imageHandoff(browser, desk, source) {
+  const d = desk.p
+  async function add(p, color) {
+    const png = await p.evaluate((color) => {
+      const c = document.createElement('canvas')
+      c.width = 120
+      c.height = 74
+      const context = c.getContext('2d')
+      context.fillStyle = color
+      context.fillRect(0, 0, 120, 74)
+      return c.toDataURL().split(',')[1]
+    }, color)
+    const n = await p.locator('#preview img').count()
+    await p.setInputFiles('#mediaFiles', {
+      name: 'private-photo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png, 'base64'),
+    })
+    await p.waitForFunction((n) => document.querySelectorAll('#preview img').length === n + 1, n)
+  }
+  await d.fill('#source', source.replace('draft: false', 'draft: true'))
+  await add(d, '#c3ddb6')
+  await desk.pair()
+  assert.equal(assets.size, 1)
+  await d.click('#manage')
+  await d.selectOption('#choose', 'journal')
+  await d.selectOption('#format', 'markdown')
+  await d.selectOption('#delivery', 'github')
+  await d.fill('#repo', 'river/writing')
+  await d.click('#detect')
+  await d.waitForFunction(() => document.querySelector('#branch').value === 'main')
+  await d.click('#setup button[type=submit]')
+  await add(d, '#f5c595')
+  await desk.sync()
+  assert.equal(assets.size, 2)
+  assert.equal(uploads, 0)
+  const draft = await d.inputValue('#source')
+  await d.fill('#source', draft + '继续修改。')
+  await desk.sync()
+  assert.equal(assets.size, 2)
+  const phone = await device(browser, 390)
+  const m = phone.p
+  try {
+    brokenPhoto = true
+    await phone.pair()
+    await m.waitForFunction(() =>
+      document.querySelector('#photoStatus').textContent.includes('校验失败'),
+    )
+    assert.equal(uploads, 0)
+    brokenPhoto = false
+    await phone.sync()
+    await m.waitForFunction(() => document.querySelectorAll('#preview img').length === 2)
+    assert.equal(await m.inputValue('#source'), draft + '继续修改。')
+    await m.click('#publish')
+    assert.ok(await m.isHidden('#send'))
+    await m.click('#back')
+    await m.click('#openMedia')
+    await m.selectOption('#hostKind', 'imgbed')
+    await m.fill('#mediaEndpoint', 'https://img.test')
+    await m.fill('#mediaSecret', 'upload-fixture')
+    await m.click('#hostSave')
+    await m.waitForFunction(() =>
+      document.querySelector('#mediaStatus').textContent.includes('已连接'),
+    )
+    await m.click('#mediaBack')
+    await m.uncheck('#draft')
+    await m.fill('#source', (await m.inputValue('#source')) + '手机补记。')
+    const before = await m.inputValue('#source')
+    await m.click('#publish')
+    await m.waitForSelector('#releaseImages img')
+    assert.equal(await m.locator('#releaseImages img').count(), 2)
+    assert.match(await m.innerText('#releaseImages'), /公开 2 张配图/)
+    await phone.shot('photo-release')
+    assert.equal(uploads, 0)
+    const send = async () => {
+      await m.click('#send')
+      await m.waitForSelector('#release[aria-busy=false]')
+    }
+    blockSite = true
+    await send()
+    assert.equal(uploads, 0)
+    assert.match(await m.innerText('#releaseTitle'), /预检未通过/)
+    blockSite = false
+    await send()
+    assert.equal(uploads, 2)
+    assert.match(await m.innerText('#outcome'), /原稿未改动/)
+    assert.equal(await m.inputValue('#source'), before)
+    assert.ok(!files.has('writing'))
+    await send()
+    assert.equal(uploads, 3)
+    assert.equal(assets.size, 2)
+    const published = await m.inputValue('#source')
+    assert.ok(!published.includes('onepost.invalid'))
+    assert.ok(published.includes('/objects/1.png') && published.includes('/objects/3.png'))
+    assert.match(await m.innerText('#outcome'), /已同步到私有仓库/)
+    const article = Buffer.from(files.get('writing').content, 'base64').toString()
+    assert.ok(
+      article.includes('/objects/1.png') &&
+        article.includes('/objects/3.png') &&
+        !article.includes('onepost.invalid'),
+    )
+    await desk.sync()
+    assert.equal(await d.inputValue('#source'), published)
+    assert.deepEqual(errors, [])
+    console.log(
+      'PASS encrypted photo handoff, tamper rejection, release preflight, automatic uploads, partial retry and rewritten draft sync',
+    )
+  } catch (e) {
+    console.error(
+      errors,
+      await m.locator('#syncStatus').textContent(),
+      await m.locator('#photoStatus').textContent(),
+      await m.locator('#outcome').textContent(),
+      await m.locator('#notice').textContent(),
+    )
+    throw e
+  }
+}
 async function run() {
   const browser = await chromium.launch(
     process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {},
@@ -203,6 +362,7 @@ async function run() {
     const desk = await device(browser, 1320)
     const source =
       '---\nslug: hello\ntitle: 滨江骑行手记\ndate: 2025-09-04\nsummary: 下班后沿着江边骑行。\ntags: [骑行]\ntargets: [journal]\ndraft: false\n---\n\n## 江边小路\n\n今天骑了五公里。\n'
+    if (process.env.SYNC_IMAGES) return await imageHandoff(browser, desk, source)
     const d = desk.p
     await d.fill('#source', source)
     await desk.pair()

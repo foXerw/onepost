@@ -99,7 +99,10 @@
             spellcheck="false"
             autocorrect="off"
           ></textarea>
-          <div class="foot"><span id="notice" role="status"></span></div>
+          <div class="foot editor-notice">
+            <span id="notice" role="status"></span
+            ><small id="photoStatus" role="status" hidden></small>
+          </div>
         </section>
         <section>
           <div class="bar tabsbar">
@@ -231,8 +234,8 @@
       >
       <div id="mediaStatus" role="status"></div>
       <div class="bottom wrap">
-        <button id="mediaBack">返回编辑</button
-        ><button class="primary" id="uploadMedia">确认公开上传</button>
+        <button id="uploadMedia">单独公开上传</button>
+        <button class="primary" id="mediaBack">返回编辑</button>
       </div>
     </dialog>
     <dialog id="settings" aria-labelledby="settingsTitle">
@@ -493,7 +496,7 @@
           <label class="choice"
             ><input id="autoSync" type="checkbox" checked />停笔 15 秒后自动同步</label
           >
-          <small>同步原稿、站点和发布记录。解锁时检查云端，发布后同步。不会自动发文。</small>
+          <small>原稿、草稿图片、站点和发布记录加密同步。图片仅在确认发布或手动上传后公开。</small>
         </div>
         <div id="passFields" hidden>
           <label
@@ -625,6 +628,7 @@
       </div>
       <div class="release-meta" id="byline"></div>
       <h3 id="postTitle"></h3>
+      <div id="releaseImages" class="hint" hidden></div>
       <div id="destinations"></div>
       <div id="outcome" role="status" aria-live="polite"></div>
       <div class="bottom">
@@ -646,7 +650,8 @@
         仓库、托管库或博客园。博客园首次设置请按网页提示安装工作流。填入仓库名，点「检查仓库」自动获取默认分支和可见性。核对格式、路径后应用修改。
       </p>
       <p>
-        3. 打开原稿。可点「插图」或粘贴图片，点「图床」确认公开上传。填写标题、日期、摘要和
+        3.
+        打开原稿。可点「插图」或粘贴图片，在「图床」设置一次，确认发布时自动上传。填写标题、日期、摘要和
         slug，选好站点，取消「草稿」。在「看源码」中核对各站将收到的内容。
       </p>
       <p>

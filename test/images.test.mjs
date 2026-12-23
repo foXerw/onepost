@@ -133,3 +133,35 @@ test('GitHub creates only, pins repo and branch and verifies identical remote by
   await assert.rejects(images.upload(target, item), /已变化/)
   assert.equal(puts, 1)
 })
+
+test('release selects only real images in outgoing content, once per file across all targets', async () => {
+  const { outputImages, assertResolved } = await import('../src/web/release-images.mjs')
+  const { checkReady } = await import('../src/article.mjs')
+  const { publishBatch } = await import('../src/web/github.mjs')
+  const cover = placeholder + 'a'.repeat(64) + '.jpg'
+  const article = {
+    body: '![图](' + item.ref + ')',
+    summary: '简短摘要',
+    cover,
+    draft: false,
+    targets: ['journal'],
+    date: '2025-01-01',
+  }
+  const source = cover + '\n' + article.body
+  checkReady(article)
+  assert.throws(() => checkReady({ ...article, draft: true }), /草稿/)
+  assert.throws(() => checkReady({ ...article, date: '2199-01-01' }), /日期/)
+  assert.deepEqual(outputImages(article, [{ text: article.summary }], source), [])
+  assert.deepEqual(
+    outputImages(article, [{ text: article.body }, { text: JSON.stringify(article) }], source),
+    [item.ref, cover],
+  )
+  assert.deepEqual(outputImages(article, [{ text: cover }], source), [cover])
+  assert.throws(
+    () => outputImages({ ...article, body: '`' + item.ref + '`' }, [{ text: item.ref }], source),
+    /无法识别/,
+  )
+  assert.throws(() => outputImages(article, [{ text: placeholder + 'abc' }], source), /无法识别/)
+  assert.throws(() => assertResolved([{ text: article.body }]), /未替换/)
+  await assert.rejects(publishBatch({}, [{ file: { text: article.body } }]), /尚未替换/)
+})

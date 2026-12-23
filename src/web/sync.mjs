@@ -1,4 +1,5 @@
 import { assert } from '../validation.mjs'
+import { syncDraftImages, draftRefs } from './draft-images.mjs'
 import { context } from './private-repo.mjs'
 import { derive, draftID, mergeData, seal, same, unseal, validateData } from './vault.mjs'
 
@@ -29,6 +30,8 @@ export async function pair(session, repo, password, editor, approve) {
   const summary =
     Object.keys(data.drafts).length +
     ' 篇原稿、' +
+    draftRefs(data).length +
+    ' 张草稿图片、' +
     Object.keys(data.sites).length +
     ' 个站点、' +
     Object.keys(data.receipts).length +
@@ -40,11 +43,15 @@ export async function pair(session, repo, password, editor, approve) {
       msg +
         (box
           ? '取回加密工作区。本机原有的站点和发布记录会单独保留。' +
-            (extra ? '当前原稿将作为独立副本加入工作区。' : '')
-          : '首次同步会加密上传当前原稿、全部站点和此浏览器的发布记录。请妥善保管口令，遗失无法找回。'),
+            (extra ? '当前原稿将作为独立副本加入工作区，图片会随原稿加密同步。' : '')
+          : '首次同步会加密上传当前原稿和图片、全部站点和此浏览器的发布记录。请妥善保管口令，遗失无法找回。'),
     )
   )
     return
+  if (!box) {
+    await syncDraftImages(remote, key, data, editor.readPhoto, () => true)
+    checkWorkspace(data, link, editor.checkConfig)
+  }
   const sha = remote.sha || (await remote.write(await seal(key, context(link), data)))
   const workspace = { link, sha, salt: key.salt, base: data, data: structuredClone(data) }
   if (extra) {
@@ -57,7 +64,16 @@ export async function pair(session, repo, password, editor, approve) {
 
 // Read a pinned snapshot. Fast-forward or perform a three-way merge. The
 // Contents API enforces the expected blob SHA even if a writer races the PUT.
-export async function reconcile(session, ws, key, checkConfig, isCurrent, restore = false) {
+export async function reconcile(
+  session,
+  ws,
+  key,
+  checkConfig,
+  isCurrent,
+  restore = false,
+  readLocal,
+  progress,
+) {
   const { link, sha } = ws
   const remote = await session.workspace(link.repo, link)
   const cloud =
@@ -67,6 +83,10 @@ export async function reconcile(session, ws, key, checkConfig, isCurrent, restor
   const result = restore ? { data: cloud, copies: new Map() } : mergeData(ws.base, ws.data, cloud)
   const { data, copies } = result
   checkWorkspace(data, link, checkConfig)
+  if (!restore) {
+    await syncDraftImages(remote, key, data, readLocal, isCurrent, progress)
+    checkWorkspace(data, link, checkConfig)
+  }
   let nextSha = remote.sha
   if (!same(data, cloud)) {
     const box = await seal(key, context(link), data)

@@ -205,3 +205,87 @@ test('malformed receipts, accidental credential text and a shared blog/data dest
   }
   assert.throws(() => checkWorkspace(shared, { repo: name }, validateConfig), /分开/)
 })
+
+test('photo ciphertext is scoped to one repository, reference and random ID', async () => {
+  const { syncDraftImages, fetchDraftImage } = await import('../src/web/draft-images.mjs')
+  const { fingerprint, placeholder } = await import('../src/web/image-hosts.mjs')
+  const key = await derive(pass)
+  const bytes = new TextEncoder().encode('synthetic-private-image-content')
+  const ref = placeholder + (await fingerprint(bytes)) + '.png'
+  const w = data()
+  w.drafts[id].source = '![one](' + ref + ') ![two](' + ref + ')'
+  let uploads = 0,
+    cipher
+  const remote = {
+    link: { ownerId: 1, id: 17 },
+    async writeImage(name, payload) {
+      uploads++
+      assert.notEqual(name, ref)
+      assert.ok(!Buffer.from(payload).includes(bytes))
+      assert.equal(payload.length, bytes.length + 28)
+      cipher = payload
+      return sha
+    },
+    async readImage() {
+      return cipher
+    },
+  }
+  const sync = async (s, local = () => bytes, valid = () => true) =>
+    syncDraftImages(remote, key, s, local, valid)
+  await assert.rejects(
+    sync(w, () => null),
+    /缺少/,
+  )
+  await assert.rejects(
+    sync(w, () => new Uint8Array([1])),
+    /不符/,
+  )
+  await assert.rejects(
+    sync(
+      w,
+      () => bytes,
+      () => false,
+    ),
+    /正在编辑/,
+  )
+  assert.equal(uploads, 0)
+  const retry = structuredClone(w)
+  await sync(w)
+  await sync(retry)
+  assert.deepEqual(w.assets, retry.assets)
+  assert.equal(uploads, 1)
+  validateData(w, validateConfig)
+  const entry = w.assets[ref]
+  const fetch = (r = ref, e = entry) => fetchDraftImage(remote, key, r, e)
+  assert.deepEqual(await fetch(), bytes)
+  await assert.rejects(fetch(ref.replace('png', 'jpg')), /校验/)
+  await assert.rejects(fetch(ref, { ...entry, id: draftID() }), /校验/)
+  remote.link.id++
+  await assert.rejects(fetch(), /校验/)
+  remote.link.id--
+  cipher[18] ^= 1
+  await assert.rejects(fetch(), /校验/)
+  const invalid = structuredClone(w)
+  invalid.assets[ref].sha = '../file'
+  assert.throws(() => validateData(invalid, validateConfig), /索引/)
+  const original = data()
+  const cloud = data()
+  cloud.drafts[id].source = 'conflict'
+  const merged = mergeData(original, w, cloud).data
+  await sync(merged, () => null)
+  assert.ok(merged.assets[ref])
+  assert.equal(uploads, 1)
+  for (const d of Object.values(merged.drafts)) d.source = 'no local image'
+  await sync(merged)
+  assert.equal(merged.assets, undefined)
+})
+
+test('private image writes enforce a pinned private repository even after initial verification', async (t) => {
+  const state = mock(t)
+  const session = await connect(token)
+  const remote = await session.workspace(name)
+  await assert.rejects(remote.writeImage('../bad', new Uint8Array(48)), /标识/)
+  state.repo.private = false
+  await assert.rejects(remote.writeImage(draftID(), new Uint8Array(48)), /私有仓库/)
+  assert.equal(state.puts.length, 0)
+})

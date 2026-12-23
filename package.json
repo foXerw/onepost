@@ -1,6 +1,6 @@
 {
   "name": "@foxerw/onepost",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Write Markdown once, publish to multiple blogs. A local-first editor and CLI with extensible formats and publishing plugins.",
   "type": "module",
   "license": "MIT",

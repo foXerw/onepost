@@ -106,4 +106,4 @@ node examples/legacy/build-inbox.mjs path/to/lifefolio/index.html LifeFolio-Inbo
 
 ## 图片与图床
 
-[配置图片仓库、自建服务或第三方接口](IMAGES.md)。本机图片需在网页确认公开上传才能分发。图片文件、图床配置和上传令牌不随私稿同步，上传后的 HTTPS 地址保存在原稿中。
+[配置图片仓库、自建服务或第三方接口](IMAGES.md)。开启私有同步后，草稿图片随原稿加密同步。一键发布时自动上传所选站点实际引用的图片，正式地址写回原稿。图床配置和令牌仅留在当前设备。
