@@ -619,6 +619,7 @@ media = imageUI({
   repositoryName,
 })
 serviceUI({
+  media,
   $,
   el,
   button,

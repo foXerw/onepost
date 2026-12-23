@@ -1,3 +1,4 @@
+import { githubReferences } from './references.mjs'
 import { githubImages } from './image-hosts.mjs'
 import { createDelivery } from './delivery.mjs'
 import { privateRepo } from './private-repo.mjs'
@@ -143,6 +144,8 @@ export async function connect(token) {
     inspect,
     checkImageHost: images.check,
     uploadImage: images.upload,
+    trackReferences: async (config, updates) =>
+      githubReferences(api, await images.inspectImages(config), config, updates),
     ...delivery,
     prepare,
     workspace: (repo, expected) => privateRepo(api, user, repo, expected),

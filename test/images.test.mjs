@@ -165,3 +165,149 @@ test('release selects only real images in outgoing content, once per file across
   assert.throws(() => assertResolved([{ text: article.body }]), /未替换/)
   await assert.rejects(publishBatch({}, [{ file: { text: article.body } }]), /尚未替换/)
 })
+
+import {
+  referenceUpdates,
+  referencedImages,
+  writeReferences,
+  githubReferences,
+} from '../src/web/references.mjs'
+
+const host = {
+  kind: 'imgbed',
+  base: 'https://img.test',
+  publicBase: 'https://cdn.test/files',
+  references: true,
+}
+const articleJob = {
+  state: 'written',
+  publish: { type: 'hosted', repo: 'river/articles', branch: 'main', visibility: 'public' },
+  file: {
+    path: 'onepost/articles/post.json',
+    text: JSON.stringify({
+      cover: 'https://cdn.test/files/1.png?size=1',
+      body: '![a](https://cdn.test/files/1.png) ![b](https://cdn.test/files/2.webp#v)',
+    }),
+  },
+}
+test('only successful final outputs contribute, including covers, edited articles and withdrawals', async () => {
+  const jobs = ['written', 'blocked', 'failed', 'ready', 'paused'].map((state) => ({
+    ...articleJob,
+    state,
+  }))
+  const [first, ...other] = await referenceUpdates(host, jobs, '旅行记')
+  assert.equal(other.length, 0)
+  assert.deepEqual(first.images, ['1.png', '2.webp'])
+  assert.equal(first.link, 'https://github.com/river/articles/blob/main/onepost/articles/post.json')
+  assert.equal(first.title, '旅行记')
+  for (const state of ['unchanged', 'withdrawn']) {
+    const [u] = await referenceUpdates(
+      host,
+      [
+        {
+          ...articleJob,
+          state,
+          file: {
+            ...articleJob.file,
+            text: state === 'withdrawn' ? articleJob.file.text : 'no photos',
+          },
+        },
+      ],
+      '新版',
+    )
+    assert.equal(u.key, first.key)
+    assert.deepEqual(u.images, [])
+  }
+})
+test('redact private and delivery labels, exclude lookalike hosts and foreign directories', async () => {
+  for (const d of [{ type: 'cnblogs' }, { type: 'github', visibility: 'private' }]) {
+    const [r] = await referenceUpdates(
+      host,
+      [{ ...articleJob, publish: { ...articleJob.publish, ...d } }],
+      'SECRET',
+    )
+    assert.doesNotMatch(JSON.stringify(r), /SECRET|river|articles|post\.json|main/)
+    assert.equal(r.link, '')
+  }
+  const cfg = { ...config, branch: 'main', base: 'https://cdn.test/blog' }
+  const raw = 'https://raw.githubusercontent.com/RIVER/photos/'
+  const text = [
+    raw + sha + '/images/1.png',
+    raw + 'main/images/2.png',
+    raw + 'other/images/3.png',
+    raw + 'main/private/4.png',
+    'https://cdn.test/blog/images/a%20b.jpg?x=2',
+    'https://cdn.test/blog/images/%2E%2E/images/no.png',
+    'https://cdn.test/blog/images2/x.png',
+    'https://cdn.test/blog2/images/no.png',
+    'https://cdn.test.example/blog/images/3.png',
+  ].join(' ')
+  assert.deepEqual(referencedImages(cfg, text), ['images/1.png', 'images/2.png', 'images/a b.jpg'])
+})
+test('imgbed writes only IDs and public metadata using a dedicated token', async (t) => {
+  const updates = await referenceUpdates(host, [articleJob], 'Post')
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls++
+    assert.equal(url, 'https://img.test/api/references')
+    assert.equal(options.redirect, 'error')
+    assert.equal(options.credentials, 'omit')
+    assert.equal(options.headers['X-Auth-Token'], 'upload-only')
+    assert.deepEqual(JSON.parse(options.body), { version: 1, updates })
+    return Response.json({ ok: true })
+  })
+  await assert.rejects(writeReferences(host, 'github_pat_secret', updates))
+  await assert.rejects(writeReferences({ ...host, references: false }, 'upload-only', updates))
+  await writeReferences(host, 'upload-only', updates)
+  assert.equal(calls, 1)
+})
+test('GitHub index uses checked fast-forwards, preserves other articles, skips no-ops and refuses corrupt data', async () => {
+  const cfg = { ...config, id: 10, branch: 'main', base: 'https://cdn.test' }
+  const checked = { target: cfg, root: 'repos/river/photos', tree: sha, commit: revision }
+  const path = '.imgbed/references.v1.json'
+  const key = 'a'.repeat(64),
+    other = 'c'.repeat(64)
+  const update = { key, title: '一', link: '', images: ['images/1.jpg'] }
+  const original = { ...update, key: other }
+  let index = { version: 1, sources: { [other]: original } },
+    patches = 0,
+    candidate
+  async function api(url, body, method) {
+    if (url.includes('/git/trees/'))
+      return { truncated: false, tree: [{ path, mode: '100644', sha, size: 100 }] }
+    if (url.includes('/git/blobs/'))
+      return {
+        encoding: 'base64',
+        sha,
+        content: Buffer.from(JSON.stringify(index)).toString('base64'),
+      }
+    if (url.endsWith('/git/trees')) {
+      assert.equal(body.tree[0].path, path)
+      assert.equal(body.base_tree, sha)
+      assert.equal(method, 'POST')
+      candidate = JSON.parse(body.tree[0].content)
+      return { sha }
+    }
+    if (url.endsWith('/git/commits')) {
+      assert.deepEqual(body.parents, [revision])
+      return { sha }
+    }
+    assert.equal(method, 'PATCH')
+    assert.equal(url, 'repos/river/photos/git/refs/heads/main')
+    assert.equal(body.force, false)
+    index = candidate
+    patches++
+    return { object: { sha } }
+  }
+  const write = (updates) => githubReferences(api, checked, cfg, updates)
+  await write([update])
+  assert.deepEqual(index.sources[key].images, update.images)
+  await write([update])
+  assert.equal(patches, 1)
+  await write([{ ...update, images: [] }])
+  assert.deepEqual(index.sources, { [other]: original })
+  index.version = 2
+  await assert.rejects(write([update]))
+  await assert.rejects(githubReferences(api, checked, { ...cfg, id: 11 }, [update]))
+  assert.equal(patches, 2)
+})

@@ -109,7 +109,12 @@ export async function postImage(config, secret, item) {
         Array.isArray(json.allowedTypes) && Number.isInteger(json.maxSizeMB) && json.maxSizeMB > 0,
         '图床接口不兼容，请升级 imgbed',
       )
-      return { publicBase, limit: json.maxSizeMB, types: json.allowedTypes }
+      return {
+        publicBase,
+        references: json.references === true,
+        limit: json.maxSizeMB,
+        types: json.allowedTypes,
+      }
     }
     let value = json
     for (const key of property.split('.')) {
@@ -199,5 +204,5 @@ export function githubImages(api, inspect, login) {
         path,
     )
   }
-  return { check: async (config) => (await check(config)).target, upload }
+  return { inspectImages: check, check: async (config) => (await check(config)).target, upload }
 }

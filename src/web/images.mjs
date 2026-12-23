@@ -1,3 +1,4 @@
+import { referenceUpdates, writeReferences } from './references.mjs'
 import { zipSync, strToU8 } from 'fflate'
 import { assert } from '../validation.mjs'
 import { encode64, decode64, unseal } from './vault.mjs'
@@ -108,6 +109,15 @@ export function imageUI({
         ? '连接 GitHub'
         : '检查并保存'
     $('hostForget').hidden = !host
+    const admin = $('mediaAdmin')
+    admin.hidden = changed || !(host?.kind === 'github' || host?.kind === 'imgbed')
+    admin.removeAttribute('href')
+    if (!admin.hidden)
+      admin.href =
+        host.kind === 'github'
+          ? 'https://foxerw.github.io/imgbed/#' +
+            new URLSearchParams({ repo: host.repo, dir: host.dir })
+          : settings(host).base + '/admin/'
     $('mediaActive').textContent = host
       ? { github: 'GitHub', imgbed: 'imgbed', custom: '自定义' }[host.kind]
       : '未配置'
@@ -297,7 +307,10 @@ export function imageUI({
       $('mediaSettings').open = false
       say(
         config.kind === 'imgbed'
-          ? '已连接 · 单张上限 ' + Math.min(10, config.limit) + ' MiB'
+          ? '已连接 · 单张上限 ' +
+              Math.min(10, config.limit) +
+              ' MiB' +
+              (config.references ? ' · 已开启引用追踪' : ' · 服务未开启引用追踪')
           : '配置已保存。上传前请核对目标。',
       )
     } catch (e) {
@@ -513,7 +526,34 @@ export function imageUI({
   function destination() {
     if (!host) return
     const connected = host.kind === 'github' ? account.session : host.auth === 'none' || secret
-    return { host, label: target(), connected: !!connected }
+    return {
+      host,
+      label: target(),
+      connected: !!connected,
+      tracking: host.kind === 'github' || (host.kind === 'imgbed' && host.references === true),
+    }
+  }
+  async function track(jobs, title) {
+    const dest = destination()
+    if (!dest?.tracking) return ''
+    const config = dest.host,
+      token = secret,
+      session = account.session
+    try {
+      assert(dest.connected, '图床未连接')
+      const updates = await referenceUpdates(config, jobs, title)
+      if (!updates.length) return ''
+      for (let i = 0; i < updates.length; i += 32) {
+        const batch = updates.slice(i, i + 32)
+        if (config.kind === 'github') await session.trackReferences(config, batch)
+        else await writeReferences(config, token, batch)
+      }
+      return ' 已同步图床引用。'
+    } catch {
+      return jobs.some((j) => j.state === 'withdrawn')
+        ? ' 图床引用未能同步，旧记录可能保留。请检查图床索引。'
+        : ' 图床引用未能同步，请检查图床连接后重新发布同一篇文章。'
+    }
   }
   async function prepare(list) {
     assert(!reading && !account.syncing && !account.conflict, '请等待图片读取完成并核对同步状态')
@@ -639,6 +679,7 @@ export function imageUI({
     preview,
     backup,
     destination,
+    track,
     prepare,
     upload,
     apply,

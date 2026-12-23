@@ -32,7 +32,7 @@ export function addPostLink(node, r) {
     node.append(a)
   }
 }
-export function serviceUI({ $, el, button, download, account, workflow, config, slug }) {
+export function serviceUI({ media, $, el, button, download, account, workflow, config, slug }) {
   const hub = $('hub'),
     tasks = $('tasks')
   const target = (id) => config().sites[$(id).value]?.publish
@@ -114,8 +114,15 @@ export function serviceUI({ $, el, button, download, account, workflow, config, 
           return
         await blockHub(async () => {
           const result = await account.session.withdraw(d, a.slug, a.sha)
+          const refs = await media.track([
+            {
+              state: 'withdrawn',
+              publish: d,
+              file: { path: 'onepost/articles/' + a.slug + '.json' },
+            },
+          ])
           await load()
-          status('已撤回。' + result.notice)
+          status('已撤回。' + result.notice + refs)
         })
       })
       remove.type = 'button'

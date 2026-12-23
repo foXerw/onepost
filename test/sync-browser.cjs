@@ -11,6 +11,7 @@ const files = new Map(),
   requests = [],
   errors = []
 let writes = 0
+const referenceBatches = []
 const assets = new Map()
 let uploads = 0,
   blockSite = false,
@@ -39,7 +40,11 @@ async function device(browser, width) {
       if (req.headers()['x-auth-token'] !== 'upload-fixture' || req.headers().authorization)
         return bad()
       if (url.pathname === '/api/upload/info')
-        return reply({ baseURL: url.origin, maxSizeMB: 5, allowedTypes: ['png'] })
+        return reply({ baseURL: url.origin, maxSizeMB: 5, allowedTypes: ['png'], references: true })
+      if (url.pathname === '/api/references' && req.method() === 'POST') {
+        referenceBatches.push(req.postDataJSON())
+        return reply({ ok: true })
+      }
       if (url.pathname === '/api/upload' && req.method() === 'POST') {
         uploads++
         return uploads === 2
@@ -323,9 +328,17 @@ async function imageHandoff(browser, desk, source) {
     assert.equal(uploads, 2)
     assert.match(await m.innerText('#outcome'), /原稿未改动/)
     assert.equal(await m.inputValue('#source'), before)
+    assert.equal(referenceBatches.length, 0)
     assert.ok(!files.has('writing'))
     await send()
     assert.equal(uploads, 3)
+    assert.equal(referenceBatches.length, 1)
+    assert.equal(referenceBatches[0].version, 1)
+    const refs = referenceBatches[0].updates
+    assert.equal(refs.length, 1)
+    assert.deepEqual(refs[0].images, ['objects/1.png', 'objects/3.png'])
+    assert.ok(refs[0].link.startsWith('https://github.com/river/writing/blob/main/'))
+    assert.match(await m.innerText('#outcome'), /已同步图床引用/)
     assert.equal(assets.size, 2)
     const published = await m.inputValue('#source')
     assert.ok(!published.includes('onepost.invalid'))

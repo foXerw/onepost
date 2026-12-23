@@ -251,8 +251,12 @@ export function publishingUI({
         media.apply(batch.before, staged)
         batch = undefined
       }
+      if (accepted) {
+        report('正在核对图床引用…')
+        outcome = await media.track(retry, $('postTitle').textContent)
+      }
       if (retry.some((j) => j.state === 'written') || (staged && accepted))
-        outcome = await account.afterPublish()
+        outcome += await account.afterPublish()
     } catch (e) {
       hint.textContent = (uploaded ? '图片已公开。' : '') + e.message
       action.textContent = batch ? '重试发布' : '返回编辑'
@@ -298,6 +302,15 @@ export function publishingUI({
       ? { list: needed, before: source, config: JSON.stringify(cfg), provider: destination?.host }
       : undefined
     const panel = $('releaseImages')
+    const tracking = $('trackingNote')
+    tracking.hidden = !destination?.tracking
+    tracking.textContent = destination?.tracking
+      ? '发布后向 ' +
+        destination.label +
+        ' 同步图片引用。' +
+        (destination.host.kind === 'github' ? '引用索引公开。' : '') +
+        '公开目标含标题和源文件链接，私有目标和博客园只登记编号与图片路径。'
+      : ''
     panel.hidden = !batch
     panel.replaceChildren()
     action.disabled = false
