@@ -1,3 +1,4 @@
+import { githubImages } from './image-hosts.mjs'
 import { createDelivery } from './delivery.mjs'
 import { privateRepo } from './private-repo.mjs'
 import { encode64 } from './vault.mjs'
@@ -69,6 +70,7 @@ export async function connect(token) {
     return { id, repo: r.full_name, visibility: r.visibility, branch: r.default_branch }
   }
 
+  const images = githubImages(api, inspect, login)
   const delivery = createDelivery(api, user)
   async function prepare({ file, publish, workflow }, receipts) {
     assert(!file.private, '私人草稿只允许本地保存')
@@ -139,6 +141,8 @@ export async function connect(token) {
   return {
     login,
     inspect,
+    checkImageHost: images.check,
+    uploadImage: images.upload,
     ...delivery,
     prepare,
     workspace: (repo, expected) => privateRepo(api, user, repo, expected),

@@ -103,6 +103,10 @@ function edit(source, key, value) {
   return '---\n' + doc.toString({ lineWidth: 0 }) + '---\n\n' + body + '\n'
 }
 export function checkRelease(article) {
+  assert(
+    !JSON.stringify(article).toLowerCase().includes('onepost.invalid/assets/'),
+    '有本机图片尚未上传。请打开「图床」确认上传，或移除占位链接。',
+  )
   assert(!article.draft, '草稿可预览。取消草稿状态（draft: false）后才能分发。')
   assert(article.summary !== '请填写一句话摘要', '请填写摘要。')
   assert(article.targets.length, '请选择目标站点。')

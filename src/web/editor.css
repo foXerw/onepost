@@ -1270,3 +1270,161 @@ details label {
   text-align: left;
   overflow-wrap: anywhere;
 }
+
+/* Image tray and host settings */
+#openMedia,
+#pickMedia {
+  padding: 5px 7px;
+  gap: 5px;
+  color: var(--green);
+}
+#mediaCount {
+  font-size: 11px;
+  border-radius: 12px;
+  background: #fce6d8;
+  color: #953710;
+  padding: 1px 6px;
+}
+#preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  border-radius: 8px;
+  margin: 12px auto;
+  object-fit: contain;
+}
+#media {
+  width: min(580px, 95vw);
+  overflow-wrap: anywhere;
+}
+#media .top {
+  margin-bottom: 8px;
+}
+.media-head {
+  justify-content: space-between;
+  font-size: 14px;
+}
+#mediaList {
+  display: flex;
+  gap: 9px;
+  overflow: auto;
+  padding: 4px 0 9px;
+}
+#mediaList:empty {
+  display: none;
+}
+.media-tile {
+  flex: none;
+  width: 106px;
+  display: grid;
+  gap: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 5px;
+  align-content: start;
+}
+.media-tile img {
+  width: 94px;
+  height: 70px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #f1f4f1;
+}
+.media-tile small {
+  font-size: 12px;
+  text-align: center;
+}
+.media-tile .text {
+  font-size: 12px;
+  padding: 2px 5px;
+}
+#mediaSettings {
+  margin: 14px 0;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8faf7;
+}
+#mediaSettings summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+#mediaActive {
+  color: var(--muted);
+  font-weight: 400;
+  padding-left: 8px;
+}
+#mediaForm {
+  margin-top: 12px;
+}
+.media-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+#mediaForm > * {
+  min-width: 0;
+}
+#mediaForm input {
+  width: 100%;
+}
+#mediaForm input[type='checkbox'] {
+  width: auto;
+}
+#mediaForm a,
+#media small {
+  font-size: 13px;
+}
+#media small {
+  display: block;
+  line-height: 1.55;
+  color: var(--muted);
+}
+#mediaTarget {
+  font-weight: 620;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+#mediaStatus {
+  font-size: 14px;
+  margin: 8px 0;
+  color: var(--green);
+}
+#mediaStatus.error {
+  color: #a53812;
+}
+#media .bottom {
+  padding-top: 12px;
+  margin-top: 12px;
+}
+#mediaForm [hidden],
+#mediaCount[hidden] {
+  display: none;
+}
+@media (max-width: 1050px) {
+  #stats {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  #mediaForm .pair {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  #media .bottom button {
+    padding-inline: 10px;
+  }
+  #pickMedia,
+  #openMedia {
+    padding-inline: 4px;
+  }
+  .bar .row {
+    gap: 5px;
+  }
+}
+@media (max-width: 365px) {
+  #pickMedia svg {
+    display: none;
+  }
+}

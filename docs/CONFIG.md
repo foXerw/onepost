@@ -103,3 +103,7 @@ LifeFolio 仍通过独立离线收稿页接收单篇草稿，不能在「完整�
 ```sh
 node examples/legacy/build-inbox.mjs path/to/lifefolio/index.html LifeFolio-Inbox.html
 ```
+
+## 图片与图床
+
+[配置图片仓库、自建服务或第三方接口](IMAGES.md)。本机图片需在网页确认公开上传才能分发。图片文件、图床配置和上传令牌不随私稿同步，上传后的 HTTPS 地址保存在原稿中。

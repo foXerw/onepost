@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://foxerw.github.io/onepost/"><strong>打开在线编辑器</strong></a> ·
   <a href="https://github.com/foXerw/onepost/archive/refs/heads/main.zip">下载编辑器和源码</a> ·
+  <a href="docs/IMAGES.md">图片与图床</a> ·
   <a href="docs/HOSTING.md">托管与订阅</a> ·
   <a href="docs/CNBLOGS.md">博客园</a> ·
   <a href="docs/SYNC.md">跨设备同步</a> ·
@@ -28,11 +29,20 @@ OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里�
 
 托管和博客园交付都只处理勾选后明确确认的文章。两者使用独立仓库，与[加密私稿](docs/SYNC.md)分开。博客园当前每个 slug 创建一次，修改已经提交的文章请使用博客园后台。
 
+## 插图和图床
+
+在原稿里粘贴截图、拖入文件或点「插图」。先在本机预览，再点「图床」核对并确认公开上传。OnePost 将链接写回 Markdown，全文站点共用这份链接。
+
+- **没有服务器**可以使用自己已初始化的 GitHub 公开仓库，支持自定义目录和访问前缀。
+- **已有图床**可以连接 [imgbed](https://github.com/foXerw/imgbed) 或支持 multipart 表单与 JSON 返回值的 HTTPS 上传接口。
+
+图片公开范围独立于文章。未上传的原图留在本机，请在换设备前上传或另存草稿 ZIP。[配置方法与隐私说明](docs/IMAGES.md)
+
 ## 从浏览器发布到 GitHub
 
 直接打开 [OnePost 在线版](https://foxerw.github.io/onepost/)，即可写作、预览和发布。也可以下载[独立网页](https://github.com/foXerw/onepost/raw/refs/heads/main/OnePost.html)或解压[项目 ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip)，用浏览器打开 `OnePost.html`。下载后可离线编辑、预览和导出。发布到 GitHub 需要联网，无需安装 Node.js、Git 或命令行工具。
 
-1. **连接 GitHub**。使用[细粒度令牌](https://github.com/settings/personal-access-tokens/new)，只授权博客仓库及可选的私有同步仓库，为 Contents 授予读写权限。
+1. **连接 GitHub**。使用[细粒度令牌](https://github.com/settings/personal-access-tokens/new)，只授权需要的博客、图片和私有同步仓库，为 Contents 授予读写权限。
 2. **管理站点**。选择已有站点或添加站点，发布方式选「GitHub 仓库」。填写仓库名或网址，点「检查仓库」读取默认分支和可见性。核对输出路径，点「应用修改」。
 3. **写作与预览**。点「打开原稿」载入 Markdown，补齐文章信息。勾选本次的站点，点「看源码」逐站核对，完成后取消「草稿」。
 4. **发布文章**。核对仓库、分支、文件路径和公开范围，点「一键发布」。各站单独显示提交结果和链接。发生部分失败时可以只重试失败站点。
@@ -123,7 +133,7 @@ node onepost.cjs examples/plugin/article.md --config examples/plugin/onepost.jso
 
 ## 使用边界
 
-- 普通文件发布每个站点生成一个文本文件。支持标准 Markdown 和完整 HTTPS 图片地址，暂不上传本地图片。编辑器不模拟各站的主题和代码高亮。
+- 普通文件发布每个站点生成一个文本文件。支持标准 Markdown 和完整 HTTPS 图片地址。网页可先上传配图，命令行请使用已上传的链接。编辑器不模拟各站的主题和代码高亮。
 - 发布前请检查全文、摘要、链接与源码。配置中的自定义字段只有显式映射才会进入内置模板。插件可以读取原稿，需另行审查。
 - 预检先于写入。没有跨站事务，移除目标不会撤下旧文章，公开 Git 历史也可能保留旧内容。请保留配置目录下的 `.onepost/` 版本记录。
 - 不要把令牌、私密草稿、整份分发包或真实站点配置提交到本仓库。

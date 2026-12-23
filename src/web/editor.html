@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-__HASH__'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'sha256-__HASH__'; connect-src https:; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#154838" />
@@ -77,10 +77,19 @@
       <div class="panes">
         <section>
           <div class="bar">
-            <strong class="row" data-icon="pen">Markdown 原稿</strong>
+            <strong class="row" data-icon="pen">原稿</strong>
             <div class="row">
-              <small id="stats"></small
-              ><label class="draft"><input type="checkbox" id="draft" />草稿</label>
+              <small id="stats"></small>
+              <button
+                id="pickMedia"
+                class="text"
+                data-icon="photo"
+                title="插入本机图片，也可以直接粘贴或拖入原稿"
+              >
+                插图
+              </button>
+              <button id="openMedia" class="text">图床<span id="mediaCount" hidden></span></button>
+              <label class="draft"><input type="checkbox" id="draft" />草稿</label>
             </div>
           </div>
           <textarea
@@ -109,6 +118,123 @@
       </footer>
     </main>
     <input id="file" type="file" hidden accept=".md,.markdown,.txt,text/markdown" />
+    <input
+      id="mediaFiles"
+      type="file"
+      accept="image/png,image/jpeg,image/webp,image/gif"
+      multiple
+      hidden
+    />
+    <dialog id="media" aria-labelledby="mediaTitle">
+      <div class="top">
+        <h2 id="mediaTitle">图片与图床</h2>
+        <button class="close text" aria-label="关闭">×</button>
+      </div>
+      <div class="row media-head">
+        <strong id="mediaSummary">本篇配图</strong
+        ><button class="text" data-icon="add" id="chooseMedia">添加图片</button>
+      </div>
+      <div id="mediaList"></div>
+      <small id="mediaLocal"></small>
+      <details id="mediaSettings">
+        <summary>图床设置 <span id="mediaActive"></span></summary>
+        <form id="mediaForm" autocomplete="off">
+          <label
+            >存储方式<select id="hostKind">
+              <option value="github">GitHub 公开仓库</option>
+              <option value="imgbed">自建 imgbed</option>
+              <option value="custom">自定义上传接口</option>
+            </select></label
+          >
+          <div id="mediaGithub" class="media-fields">
+            <div class="pair">
+              <label
+                >图片仓库<input
+                  id="mediaRepo"
+                  placeholder="owner/blog-images"
+                  autocomplete="off"
+                  spellcheck="false"
+              /></label>
+              <label>保存目录<input id="mediaDir" value="images" spellcheck="false" /></label>
+            </div>
+            <label
+              >自定义访问前缀 · 可选<input
+                id="mediaCDN"
+                placeholder="留空使用 GitHub Raw"
+                spellcheck="false"
+            /></label>
+            <small
+              >使用当前 GitHub 账号。<a
+                href="https://github.com/new?name=blog-images"
+                target="_blank"
+                rel="noopener noreferrer"
+                >新建公开图片仓库 ↗</a
+              >
+              时勾选 README，并给细粒度令牌授权 Contents 读写。目录会自动拼在前缀后。</small
+            >
+          </div>
+          <div id="mediaOther" class="media-fields" hidden>
+            <label
+              ><span id="mediaEndpointLabel">服务根地址</span
+              ><input
+                id="mediaEndpoint"
+                type="url"
+                placeholder="https://img.example.org"
+                spellcheck="false"
+                autocomplete="off"
+            /></label>
+            <small id="mediaCors"></small>
+            <div id="mediaCustom" class="media-fields" hidden>
+              <div class="pair">
+                <label>文件字段<input id="mediaField" value="file" /></label>
+                <label>JSON 图片地址字段<input id="mediaProperty" value="data.url" /></label>
+              </div>
+              <label
+                >鉴权方式<select id="mediaAuth">
+                  <option>Bearer</option>
+                  <option>X-Auth-Token</option>
+                  <option value="none">无需令牌</option>
+                </select></label
+              >
+              <small>使用 multipart/form-data。保存只检查格式，确认上传才会请求接口。</small>
+            </div>
+            <label id="mediaSecretLabel"
+              >上传专用令牌<input
+                type="password"
+                id="mediaSecret"
+                autocomplete="new-password"
+                placeholder="请勿填写 GitHub 或管理令牌"
+            /></label>
+            <label id="mediaRememberLabel" class="row"
+              ><input
+                type="checkbox"
+                id="mediaRemember"
+              />使用已解锁的设备口令加密记住图床令牌</label
+            >
+            <small id="mediaSecretNote">令牌仅在本页使用。解锁本机加密账户后可选择记住。</small>
+          </div>
+          <div class="row wrap">
+            <button type="submit" id="hostSave">检查并保存</button>
+            <button type="button" id="hostForget" class="text">清除配置</button>
+            <a
+              href="https://github.com/foXerw/onepost/blob/main/docs/IMAGES.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >接入指南 ↗</a
+            >
+          </div>
+        </form>
+      </details>
+      <div class="media-target" id="mediaTarget"></div>
+      <small
+        >上传后图片公开可读，即使原稿是私密的。请先检查截图和相片中的定位信息。删除文章不会删除图片。</small
+      >
+      <div id="mediaStatus" role="status"></div>
+      <div class="bottom wrap">
+        <button id="mediaBack">返回编辑</button
+        ><button class="primary" id="uploadMedia">确认公开上传</button>
+      </div>
+    </dialog>
     <dialog id="settings" aria-labelledby="settingsTitle">
       <div class="top">
         <h2 id="settingsTitle">管理站点</h2>
@@ -520,7 +646,7 @@
         仓库、托管库或博客园。博客园首次设置请按网页提示安装工作流。填入仓库名，点「检查仓库」自动获取默认分支和可见性。核对格式、路径后应用修改。
       </p>
       <p>
-        3. 打开原稿，填写标题、日期、摘要和
+        3. 打开原稿。可点「插图」或粘贴图片，点「图床」确认公开上传。填写标题、日期、摘要和
         slug，选好站点，取消「草稿」。在「看源码」中核对各站将收到的内容。
       </p>
       <p>

@@ -12,7 +12,17 @@ export const repositoryName = (text) =>
       .replace(/\.git$/i, ''),
   )
 
-export function publishingUI({ $, el, button, manage, snapshot, account, workflow, download }) {
+export function publishingUI({
+  media,
+  $,
+  el,
+  button,
+  manage,
+  snapshot,
+  account,
+  workflow,
+  download,
+}) {
   let busy = false
   const release = $('release')
   $('saveAction').onclick = () => download(workflow, 'onepost-cnblogs.yml', 'text/yaml')
@@ -311,6 +321,13 @@ export function publishingUI({ $, el, button, manage, snapshot, account, workflo
         ? '正在同步，请稍后重新核对内容。'
         : '请先核对原稿库中的冲突副本。'
       action.hidden = true
+    } else if (error && media?.pending()) {
+      hint.textContent = error
+      action.textContent = '核对并上传图片'
+      action.onclick = () => {
+        release.close()
+        media.open()
+      }
     } else if (error) {
       hint.textContent = error
       action.hidden = true

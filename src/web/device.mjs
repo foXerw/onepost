@@ -46,7 +46,31 @@ export async function saveProfile(expected, key, data) {
     if (old?.revision !== expected?.revision)
       throw Error('另一标签页已更改本机数据，请导出备份后刷新')
     if (next) store.put(next, 'active')
-    else store.delete('active')
+    else store.clear()
     return next
+  })
+}
+
+// Large local attachments live beside the profile, never in the sync payload.
+// Use the profile salt to prevent a stale tab repopulating storage after logout.
+export async function attachment(key, ref, data) {
+  const name = 'photo:' + ref
+  const box = data ? await seal(key, name, data) : null
+  const db = await database()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('profile', box ? 'readwrite' : 'readonly')
+    const store = tx.objectStore('profile')
+    const active = store.get('active')
+    let read
+    active.onsuccess = () => {
+      if (active.result?.box?.salt !== key.salt) {
+        tx.abort()
+        return
+      }
+      if (box) store.put(box, name)
+      else read = store.get(name)
+    }
+    tx.oncomplete = () => resolve(read?.result)
+    tx.onabort = () => reject(Error('未能访问本机图片，请检查解锁状态和剩余空间'))
   })
 }

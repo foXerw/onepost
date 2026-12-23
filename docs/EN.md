@@ -8,17 +8,21 @@ Open [OnePost online](https://foxerw.github.io/onepost/) to start without instal
 
 ### Publish from the browser
 
-1. Choose **连接 GitHub** and enter a [fine-grained access token](https://github.com/settings/personal-access-tokens/new) limited to the target repositories with Contents read and write. The editor contacts only the GitHub API and keeps this token in memory by default. Use a trusted copy of the HTML or a trusted HTTPS host.
+1. Choose **连接 GitHub** and enter a [fine-grained access token](https://github.com/settings/personal-access-tokens/new) limited to the target repositories with Contents read and write. The editor sends this token only to the GitHub API and keeps it in memory by default. Use a trusted copy of the HTML or a trusted HTTPS host.
 2. Under **管理站点**, select **GitHub 仓库**, enter the repository URL or owner/name and use **检查仓库** to detect its default branch and visibility. Check the path, then save with **应用修改**. Repeat for each site.
 3. Select sites, check their rendered output and uncheck **草稿** when ready. Select **发布文章**, review all destinations, then choose **一键发布**. This commits directly to each branch. Your own site builds and deploys the result.
 4. If any preflight check fails, the entire batch stops before writing. If some commits fail, retry only those sites. Identical files are skipped. Editing existing files requires a matching local or synchronized version record. Site configuration backups and CLI receipts do not transfer these records. The LifeFolio private draft format is local only.
+
+### Images
+
+Use **插图**, paste a screenshot or drop images in the editor. Open **图床** to configure your own initialized public GitHub repository, a self-hosted [imgbed](https://github.com/foXerw/imgbed) server or an HTTPS multipart upload endpoint with a JSON response. Review thumbnails and the destination before confirming. This makes the images public even for private posts. Uploaded URLs go into Markdown, ready to use across sites. Pending files and host credentials stay on this device. Save a local draft ZIP or finish the upload before switching devices. [Image guide in Chinese](IMAGES.md).
 
 ### Hosted collections and CNBlogs
 
 Select **添加站点** to bind a dedicated personal content repository (**托管库**) or a separate, private delivery repository (**博客园**). Both must be initialized, non-fork repositories. These destinations store selected articles in plaintext. Keep the encrypted workspace in a different repository.
 
 - [Hosted subscriptions](HOSTING.md) commit the article and catalog together. From **托管库与订阅**, select all, any matching tags or individual slugs. Download a ZIP or the self-contained Node.js 20+ build script. You can notify up to eight configured websites using the `onepost-content-v1` repository dispatch event.
-- [CNBlogs](CNBLOGS.md) requires a one-time installation of [this exact workflow](../src/integrations/cnblogs.yml) as `.github/workflows/onepost-cnblogs.yml` on the default branch. Configure `CNBLOGS_PAT` in the delivery repository’s Actions secrets. The browser only contacts GitHub. Non-public delivery is the default. Select the desired targets and confirm publication. The editor dispatches the job and reads receipts, including public review status on request. Each slug is created once. Edit existing posts in CNBlogs.
+- [CNBlogs](CNBLOGS.md) requires a one-time installation of [this exact workflow](../src/integrations/cnblogs.yml) as `.github/workflows/onepost-cnblogs.yml` on the default branch. Configure `CNBLOGS_PAT` in the delivery repository’s Actions secrets. The CNBlogs workflow runs on GitHub. Non-public delivery is the default. Select the desired targets and confirm publication. The editor dispatches the job and reads receipts, including public review status on request. Each slug is created once. Edit existing posts in CNBlogs.
 
 ### Optional encrypted workspace
 

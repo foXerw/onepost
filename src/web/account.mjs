@@ -563,6 +563,7 @@ export function accountUI({ $, el, button, editor, download }) {
       state = next
       deviceKey = key
       archiveKey = remoteKey
+      editor.onIdentity()
       header()
       if (workspace()) {
         install()
@@ -611,11 +612,13 @@ export function accountUI({ $, el, button, editor, download }) {
     try {
       await flush()
       delete state.token
+      delete state.imageHost
       if (workspace()) await save()
       else {
         record = await saveProfile(record, null, null)
         deviceKey = state = undefined
       }
+      editor.onIdentity()
       panel('connected')
     } catch (e) {
       $('deviceError').textContent = e.message
@@ -637,6 +640,7 @@ export function accountUI({ $, el, button, editor, download }) {
       if (remove && record) record = await saveProfile(record, null, null)
       clearTimeout(autoTimer)
       session = state = deviceKey = archiveKey = callback = undefined
+      editor.onIdentity()
       clearSecrets()
       header()
       dialog.close()
@@ -679,6 +683,24 @@ export function accountUI({ $, el, button, editor, download }) {
   return {
     get session() {
       return session
+    },
+    get mediaKey() {
+      return deviceKey
+    },
+    get imageHost() {
+      return state?.imageHost
+    },
+    async saveImageHost(host) {
+      if (!deviceKey) return
+      await flush()
+      const old = state.imageHost
+      state.imageHost = host
+      try {
+        await save()
+      } catch (e) {
+        state.imageHost = old
+        throw e
+      }
     },
     get paired() {
       return !!workspace()

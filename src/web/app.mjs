@@ -12,6 +12,7 @@ import {
 import { setDraft } from '../article.mjs'
 import { validateDestination } from '../publishers/github-shared.mjs'
 import { accountUI, localReceipts } from './account.mjs'
+import { imageUI } from './images.mjs'
 import { draftID } from './vault.mjs'
 import { publishingUI, repositoryName } from './publish.mjs'
 import workflow from '../integrations/cnblogs.yml'
@@ -48,6 +49,8 @@ const addIcon = (n, path) => {
   n.prepend(svg)
 }
 const drawings = {
+  photo:
+    'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 16l5-5 5 5 3-3 5 5M15 8a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0',
   open: 'M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z',
   save: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
   box: 'M3 7 12 2l9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
@@ -89,6 +92,7 @@ let cfg = structuredClone(defaults),
   raw = false,
   dirty = false,
   configDirty = false,
+  media,
   account
 function edited(fresh = false) {
   if (account?.paired) account.edit(fresh)
@@ -159,7 +163,7 @@ function showTokens(parent, tokens) {
   for (const t of tokens) {
     if (t.type === 'space') continue
     if (t.type === 'image') {
-      parent.append(el('span', '〔配图 · ' + t.text + '〕'))
+      parent.append(media?.preview(t) || el('span', '〔配图 · ' + t.text + '〕'))
       continue
     }
     const tag =
@@ -243,6 +247,7 @@ function update() {
     (article?.targets.filter((t) => Object.hasOwn(cfg.sites, t)).length || 0) +
     ' / ' +
     Object.keys(cfg.sites).length
+  media?.refresh()
   $('stats').textContent = source.value.length + ' 字符'
   view()
 }
@@ -270,6 +275,10 @@ $('mode').onclick = () => {
   view()
 }
 $('save').onclick = () => {
+  if (media?.pending()) {
+    if (media.backup(article?.slug || 'article')) dirty = false
+    return
+  }
   download(source.value, (article?.slug || 'article') + '.md', 'text/markdown')
   dirty = false
 }
@@ -570,6 +579,7 @@ account = accountUI({
   editor: {
     checkConfig,
     hasOriginal,
+    onIdentity: () => media?.identity(),
     source: () => source.value,
     initial: () => ({
       version: 1,
@@ -592,6 +602,18 @@ account = accountUI({
     },
   },
 })
+media = imageUI({
+  $,
+  el,
+  button,
+  account,
+  source,
+  edited,
+  update,
+  showError,
+  download,
+  repositoryName,
+})
 serviceUI({
   $,
   el,
@@ -603,6 +625,7 @@ serviceUI({
   slug: () => article?.slug,
 })
 publishingUI({
+  media,
   workflow,
   download,
   account,
