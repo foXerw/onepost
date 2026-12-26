@@ -6,6 +6,10 @@ Write a Markdown article once. Route the full text, a short summary, or a custom
 
 Open [OnePost online](https://foxerw.github.io/onepost/) to start without installing anything. For an offline copy, download the [repository ZIP](https://github.com/foXerw/onepost/archive/refs/heads/main.zip) and open `OnePost.html`. The editor currently uses Chinese labels. Choose destinations at the top, inspect the generated text with **看源码**, and select **导出 ZIP** to download a ZIP. Save your source before leaving. Site settings and file version receipts stay in browser storage.
 
+### Optional GitHub App sign-in
+
+[Deploy the shared service](https://github.com/foXerw/imgbed/blob/main/auth/README.en.md) for OnePost, LifeFolio and ImgBed. Grant OnePost access to each destination, sync repository and image repository you use. Choose **使用此账号** in the connection window. The server handles short-lived credentials and proxies repository traffic. Use a trusted deployment. Encrypted workspaces still require their passphrase. Public Pages and offline builds keep the token flow below.
+
 ### Publish from the browser
 
 1. Choose **连接 GitHub** and enter a [fine-grained access token](https://github.com/settings/personal-access-tokens/new) limited to the target repositories with Contents read and write. The editor sends this token only to the GitHub API and keeps it in memory by default. Use a trusted copy of the HTML or a trusted HTTPS host.

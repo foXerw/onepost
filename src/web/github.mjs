@@ -25,25 +25,38 @@ const problems = {
 
 // The credential never becomes a field on the session, configuration or a receipt.
 export async function connect(token) {
-  assert(/^github_pat_[a-zA-Z0-9_]{20,250}$/.test(token), '请使用以 github_pat_ 开头的细粒度令牌')
+  const shared = globalThis.SuiteAuth?.valid(token)
+  assert(
+    shared || /^github_pat_[a-zA-Z0-9_]{20,250}$/.test(token),
+    '请使用以 github_pat_ 开头的细粒度令牌',
+  )
   async function request(path, body, method, optional) {
     const abort = new AbortController()
     const timer = setTimeout(() => abort.abort(), 30000)
     try {
-      const result = await fetch('https://api.github.com/' + path, {
-        method: method || (body ? 'PUT' : 'GET'),
-        credentials: 'omit',
-        redirect: 'error',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-        signal: abort.signal,
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: 'Bearer ' + token,
-          ...(body ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: body ? JSON.stringify(body) : undefined,
-      })
+      const result = shared
+        ? await token.request('/' + path, method || (body ? 'PUT' : 'GET'), body, abort.signal)
+        : await fetch('https://api.github.com/' + path, {
+            method: method || (body ? 'PUT' : 'GET'),
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-store',
+            referrerPolicy: 'no-referrer',
+            signal: abort.signal,
+            headers: {
+              Accept: 'application/vnd.github+json',
+              Authorization: 'Bearer ' + token,
+              ...(body ? { 'Content-Type': 'application/json' } : {}),
+            },
+            body: body ? JSON.stringify(body) : undefined,
+          })
+      if (shared && [401, 403].includes(result.status))
+        return {
+          error:
+            result.status === 401
+              ? '共享登录已失效，请重新连接'
+              : '请到账号中心检查此仓库的 OnePost 授权和 GitHub App 权限',
+        }
       if (result.status === 404 && optional) return { data: null }
       if (!result.ok)
         return { error: problems[result.status] || 'GitHub 请求失败（' + result.status + '）' }
@@ -141,6 +154,7 @@ export async function connect(token) {
   }
   return {
     login,
+    shared: shared || undefined,
     inspect,
     checkImageHost: images.check,
     uploadImage: images.upload,

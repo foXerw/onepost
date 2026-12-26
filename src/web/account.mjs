@@ -404,13 +404,14 @@ export function accountUI({ $, el, button, editor, download }) {
     }
   }
 
+  const sharedLogin = () => globalThis.SuiteAuth?.selected($('auth'))
   function options() {
     const unlock = mode === 'unlock'
     const setup = mode === 'setup'
-    const remember = $('remember').checked
+    const remember = !sharedLogin() && $('remember').checked
     const sync = $('enableSync').checked
-    const needToken = !unlock || !record?.remembered || otherToken
-    $('useNewToken').hidden = !unlock || needToken
+    const needToken = !sharedLogin() && (!unlock || !record?.remembered || otherToken)
+    $('useNewToken').hidden = !!sharedLogin() || !unlock || needToken
     $('replaceChoice').hidden = mode !== 'replace' || !workspace()
     const password = unlock || (setup && (sync || remember))
     $('options').hidden = !setup
@@ -424,7 +425,7 @@ export function accountUI({ $, el, button, editor, download }) {
     $('syncRepo').required = setup && sync
     $('passphrase').required = password
     $('repeatPass').required = setup && password
-    $('privacy').hidden = unlock || password || mode === 'replace'
+    $('privacy').hidden = !!sharedLogin() || unlock || password || mode === 'replace'
     $('passHint').textContent = unlock
       ? '输入本机加密口令。口令和令牌不会写入同步仓库。'
       : '各设备使用相同口令。请单独保管，遗失无法找回。'
@@ -451,6 +452,8 @@ export function accountUI({ $, el, button, editor, download }) {
       setup: '连接 GitHub',
       replace: '更换令牌',
     }[mode]
+    $('suiteCenter').hidden = !globalThis.SuiteAuth
+    if (globalThis.SuiteAuth) $('suiteCenter').href = globalThis.SuiteAuth.auth
     if (next === 'connected') {
       const w = workspace()
       $('identity').textContent =
@@ -460,9 +463,11 @@ export function accountUI({ $, el, button, editor, download }) {
       $('forgetToken').hidden = !state?.token
       $('lockVault').hidden = !state
       $('toggleAuto').checked = !!state?.auto
-      $('credentialState').textContent = state?.token
-        ? '本机已加密记住令牌。锁定后需输入口令。'
-        : '令牌仅用于当前会话。'
+      $('credentialState').textContent = session?.shared
+        ? '当前通过共享服务连接。断开本页后，其他应用仍可使用账号中心的会话。'
+        : state?.token
+          ? '本机已加密记住令牌。锁定后需输入口令。'
+          : '令牌仅用于当前会话。'
       if (w) {
         $('cloudName').textContent = w.link.repo + ' / ' + w.link.branch
         $('cloudSummary').textContent =
@@ -477,6 +482,7 @@ export function accountUI({ $, el, button, editor, download }) {
       }
     } else {
       $('auth').reset()
+      globalThis.SuiteAuth?.mount($('auth'), $('token'), 'onepost', options)
       $('rememberNew').checked = !!state?.token
       if (next === 'setup' && state?.token) $('remember').checked = true
       options()
@@ -513,8 +519,9 @@ export function accountUI({ $, el, button, editor, download }) {
   async function login(offline = false) {
     if (authBusy) return
     const pass = $('passphrase').value
-    let token = $('token').value.trim()
-    const remember = $('remember').checked,
+    const shared = !offline && sharedLogin()
+    let token = shared || $('token').value.trim()
+    const remember = !shared && $('remember').checked,
       sync = $('enableSync').checked
     const repo = $('syncRepo').value.trim()
     const auto = $('autoSync').checked
@@ -531,7 +538,7 @@ export function accountUI({ $, el, button, editor, download }) {
       if (mode === 'unlock') {
         key = await derive(pass, readBox(record.box).salt)
         next = await unseal(key, 'device', record.box)
-        if (!otherToken) token = next.token || token
+        if (!otherToken && !shared) token = next.token || token
         if (next.workspace) {
           const w = next.workspace
           // A locally cached, unfinished draft may exceed the sync limits.
@@ -547,7 +554,7 @@ export function accountUI({ $, el, button, editor, download }) {
         if (!offline) {
           active = await connect(token)
           assert(active.login === next.login, '账号与本机配对不符')
-          if (otherToken) {
+          if (otherToken && !shared) {
             if (next.workspace)
               await active.workspace(next.workspace.link.repo, next.workspace.link)
             next.token = token
@@ -563,7 +570,11 @@ export function accountUI({ $, el, button, editor, download }) {
           await flush()
           next = {
             ...state,
-            token: (workspace() ? $('rememberNew').checked : state.token) ? token : undefined,
+            token: shared
+              ? state.token
+              : (workspace() ? $('rememberNew').checked : state.token)
+                ? token
+                : undefined,
           }
           key = deviceKey
           remoteKey = archiveKey

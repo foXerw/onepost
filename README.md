@@ -17,6 +17,12 @@ OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里�
 
 ![同时勾选托管库与博客园，左侧是原稿，右侧是当前站点的预览](docs/services.png)
 
+## 可选的 GitHub App 共享登录
+
+按[自托管教程](https://github.com/foXerw/imgbed/blob/main/auth/README.md)部署后，LifeFolio、OnePost 和 ImgBed 可在同一浏览器共享一次 GitHub 登录。打开 GitHub 连接窗口，点击「GitHub 登录与授权」，在账号中心保存权限，再回到应用选择「使用此账号」。为私有同步、发布目标和图床分别勾选所需仓库。若要管理同一个图床，请同时为 ImgBed 勾选该公开仓库。本地加密口令仍需单独输入。
+
+共享服务在服务器内存中保管短期凭证并转发仓库请求，请只使用可信的部署。原有在线版和离线文件继续使用细粒度令牌，无需部署此服务。[English setup guide](https://github.com/foXerw/imgbed/blob/main/auth/README.en.md)
+
 ## 选择文章的去向
 
 在「添加站点」配置一次，之后勾选需要的目标即可。可以在同一批次中混合使用。

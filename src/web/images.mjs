@@ -115,7 +115,8 @@ export function imageUI({
     if (!admin.hidden)
       admin.href =
         host.kind === 'github'
-          ? 'https://foxerw.github.io/imgbed/#' +
+          ? (globalThis.SuiteAuth?.images || 'https://foxerw.github.io/imgbed') +
+            '/#' +
             new URLSearchParams({ repo: host.repo, dir: host.dir })
           : settings(host).base + '/admin/'
     $('mediaActive').textContent = host
