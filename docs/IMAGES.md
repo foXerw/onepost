@@ -5,7 +5,7 @@
 | 使用方式 | 适合场景 | 首次准备 |
 | --- | --- | --- |
 | GitHub 公开仓库 | 没有服务器、图片量较小的个人博客 | 初始化一个公开仓库，给细粒度令牌授权 |
-| 自建 imgbed | 希望自己管理域名、文件和图片缩放 | 部署 [imgbed](https://github.com/foXerw/imgbed/tree/main/server)，设置上传专用令牌和允许来源 |
+| 自建 PicMoor | 希望自己管理域名、文件和图片缩放 | 部署 [PicMoor](https://github.com/foXerw/picmoor/tree/main/server)，设置上传专用令牌和允许来源 |
 | 自定义上传接口 | 已有支持浏览器直传的第三方图床 | HTTPS 表单上传接口、鉴权方式、返回链接字段 |
 
 ## 从截图到多站发布
@@ -27,9 +27,9 @@
 
 每张新图片单独提交。相同路径会核对远程文件，内容一致则复用，不覆盖未知内容。仓库目录过大且无法完整检查时会停止。Git 历史会保留原始文件，即使后来移除文件，旧提交中的公开地址也可能仍可访问。大流量、视频或大量照片建议使用专门的媒体托管服务，并遵守服务商使用政策。
 
-## 自建 imgbed
+## 自建 PicMoor
 
-按[服务端接入说明](https://github.com/foXerw/imgbed/blob/main/server/README.md)部署新版服务，确保 API 和图片地址均使用 HTTPS。在线版需要以下允许来源。
+按[服务端接入说明](https://github.com/foXerw/picmoor/blob/main/server/README.md)部署新版服务，确保 API 和图片地址均使用 HTTPS。在线版需要以下允许来源。
 
 ```yaml
 allowedOrigins: ["https://foxerw.github.io"]
@@ -41,7 +41,7 @@ allowedOrigins: ["https://foxerw.github.io"]
 
 ## 查看哪些文章用了这张图
 
-从「图床」面板打开 ImgBed 管理后台，或直接进入 [GitHub 轻量版](https://foxerw.github.io/imgbed/)。GitHub 模式会预填公开仓库与目录，管理令牌请单独填写。自建模式打开自己服务器的 `/admin/`，使用管理令牌。升级服务端后，在 OnePost 的图床设置中重新「检查并保存」一次，确认提示已开启引用追踪。之前发布过的文章可按原路径再发布一次来补登记。
+从「图床」面板打开 PicMoor 管理后台，或直接进入 [GitHub 轻量版](https://foxerw.github.io/picmoor/)。GitHub 模式会预填公开仓库与目录，管理令牌请单独填写。自建模式打开自己服务器的 `/admin/`，使用管理令牌。升级服务端后，在 OnePost 的图床设置中重新「检查并保存」一次，确认提示已开启引用追踪。之前发布过的文章可按原路径再发布一次来补登记。
 
 - 发布确认页会提示登记范围。OnePost 从各站**最终提交的内容**提取当前图床的 HTTPS 图片地址，包括封面、正文和 JSON 中的链接。匹配图床访问前缀，GitHub 也识别默认分支与固定提交的 Raw 地址。链接中的查询参数和片段会去除。代码示例里的完整图片链接也可能计入。
 - 按仓库、分支与文件路径区分来源。提交成功或内容相同时覆盖该目标上次的引用，去图重发和撤回托管文章会清除对应记录。失败的站点、草稿、手动上传、ZIP 和 CLI 导出不会新增记录。博客园登记交付任务，文章是否上线以回执为准。

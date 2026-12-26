@@ -97,7 +97,7 @@ export function imageUI({
     $('mediaGithub').hidden = !git
     $('mediaOther').hidden = git
     $('mediaCustom').hidden = !custom
-    $('mediaEndpointLabel').textContent = custom ? '完整上传接口地址' : 'imgbed 服务根地址'
+    $('mediaEndpointLabel').textContent = custom ? '完整上传接口地址' : 'PicMoor 服务根地址'
     $('mediaCors').textContent =
       '请允许来源 ' + (location.origin === 'null' ? '（请改用 HTTPS 在线版）' : location.origin)
     $('mediaSecretLabel').hidden = !needsToken()
@@ -115,12 +115,12 @@ export function imageUI({
     if (!admin.hidden)
       admin.href =
         host.kind === 'github'
-          ? (globalThis.SuiteAuth?.images || 'https://foxerw.github.io/imgbed') +
+          ? (globalThis.SuiteAuth?.images || 'https://foxerw.github.io/picmoor') +
             '/#' +
             new URLSearchParams({ repo: host.repo, dir: host.dir })
           : settings(host).base + '/admin/'
     $('mediaActive').textContent = host
-      ? { github: 'GitHub', imgbed: 'imgbed', custom: '自定义' }[host.kind]
+      ? { github: 'GitHub', imgbed: 'PicMoor', custom: '自定义' }[host.kind]
       : '未配置'
     $('mediaTarget').textContent = changed
       ? '设置有改动，请先保存'
@@ -563,7 +563,7 @@ export function imageUI({
       const item = tray.get(ref)
       assert(item, failures.get(ref) || '缺少图片，请在原设备同步或重新插入同一文件')
       if (host?.kind === 'imgbed') {
-        assert(host.types.includes(formats[item.ext]), '当前 imgbed 不接受 ' + formats[item.ext])
+        assert(host.types.includes(formats[item.ext]), '当前 PicMoor 不接受 ' + formats[item.ext])
         assert(item.blob.size <= host.limit * 1024 * 1024, '图片超过当前图床的大小限制')
       }
       return item

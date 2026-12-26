@@ -87,7 +87,7 @@ export async function writeReferences(config, secret, updates) {
       config.references === true &&
       /^[\x21-\x7e]{1,1024}$/.test(secret || '') &&
       !/github_pat_|gh[pousr]_/i.test(secret),
-    '请重新连接 imgbed 上传令牌',
+    '请重新连接 PicMoor 上传令牌',
   )
   const response = await fetch(host.base + '/api/references', {
     method: 'POST',

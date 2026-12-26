@@ -78,7 +78,7 @@ test('custom uploads are bound to one endpoint with no cookies, redirects or ech
     await assert.rejects(postImage(custom, 'fixture-secret', item))
   }
 })
-test('imgbed capability check and public URL binding', async (t) => {
+test('PicMoor capability check and public URL binding', async (t) => {
   const host = { kind: 'imgbed', base: 'https://img.test/' }
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(options.headers['X-Auth-Token'], 'test-upload')
@@ -244,7 +244,7 @@ test('redact private and delivery labels, exclude lookalike hosts and foreign di
   ].join(' ')
   assert.deepEqual(referencedImages(cfg, text), ['images/1.png', 'images/2.png', 'images/a b.jpg'])
 })
-test('imgbed writes only IDs and public metadata using a dedicated token', async (t) => {
+test('PicMoor writes only IDs and public metadata using a dedicated token', async (t) => {
   const updates = await referenceUpdates(host, [articleJob], 'Post')
   let calls = 0
   t.mock.method(globalThis, 'fetch', async (url, options) => {

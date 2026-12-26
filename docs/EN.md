@@ -8,7 +8,7 @@ Open [OnePost online](https://foxerw.github.io/onepost/) to start without instal
 
 ### Optional GitHub App sign-in
 
-[Deploy the shared service](https://github.com/foXerw/imgbed/blob/main/auth/README.en.md) for OnePost, LifeFolio and ImgBed. Grant OnePost access to each destination, sync repository and image repository you use. Choose **使用此账号** in the connection window. The server handles short-lived credentials and proxies repository traffic. Use a trusted deployment. Encrypted workspaces still require their passphrase. Public Pages and offline builds keep the token flow below.
+Deploy the shared service on [Cloudflare](https://github.com/foXerw/picmoor/blob/main/auth/cloudflare/README.en.md) or with [Docker](https://github.com/foXerw/picmoor/blob/main/auth/README.en.md) for OnePost, LifeFolio and PicMoor. Grant OnePost access to each destination, sync repository and image repository you use. Choose **使用此账号** in the connection window. The server handles short-lived credentials and proxies repository traffic. Use a trusted deployment. Encrypted workspaces still require their passphrase. Public Pages and offline builds keep the token flow below.
 
 ### Publish from the browser
 
@@ -21,7 +21,7 @@ Open [OnePost online](https://foxerw.github.io/onepost/) to start without instal
 
 Paste or drop images, or use **插图**. Enable private sync to encrypt each draft attachment in the browser. Another device using the same private repository and passphrase downloads and verifies images as you open a draft. Each encrypted blob gets a random filename under `onepost-assets/`. Its index lives inside the encrypted workspace. Text edits reuse existing blobs.
 
-Configure **图床** once per publishing device with an initialized public GitHub repository you own, [imgbed](https://github.com/foXerw/imgbed), or an HTTPS multipart API. Review the thumbnails and destination, then click **一键发布**. The editor checks the sites, uploads only referenced images, replaces the links and publishes. The images become public even for private posts and may remain public if a later commit fails. Host settings and credentials stay on the device. [Image guide in Chinese](IMAGES.md).
+Configure **图床** once per publishing device with an initialized public GitHub repository you own, [PicMoor](https://github.com/foXerw/picmoor), or an HTTPS multipart API. Review the thumbnails and destination, then click **一键发布**. The editor checks the sites, uploads only referenced images, replaces the links and publishes. The images become public even for private posts and may remain public if a later commit fails. Host settings and credentials stay on the device. [Image guide in Chinese](IMAGES.md).
 
 ### Hosted collections and CNBlogs
 

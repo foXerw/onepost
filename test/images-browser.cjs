@@ -142,6 +142,8 @@ async function run() {
     await p.fill('#mediaSecret', 'writer-fixture')
     await p.click('#hostSave')
     await waitText('mediaStatus', '已连接')
+    assert.equal(await p.innerText('#mediaActive'), 'PicMoor')
+    assert.equal(await p.getAttribute('#mediaAdmin', 'href'), 'https://img.test/admin/')
     assert.equal(posts, 0)
     await shot('photo-ready')
     await p.click('#uploadMedia')
@@ -186,6 +188,10 @@ async function run() {
     await shot('photo-github')
     await p.click('#hostSave')
     await waitText('mediaStatus', '已保存')
+    assert.equal(
+      await p.getAttribute('#mediaAdmin', 'href'),
+      'https://foxerw.github.io/picmoor/#repo=river%2Fphotos&dir=images',
+    )
     await p.click('#uploadMedia')
     await count(0)
     assert.equal(written.length, 1)
@@ -221,7 +227,7 @@ async function run() {
     assert.equal(posts, 2)
     assert.deepEqual(errors, [])
     console.log(
-      'PASS paste/drop/picker, draft ZIP, imgbed, partial retries, GitHub, encrypted profile and local image restore',
+      'PASS paste/drop/picker, draft ZIP, PicMoor, partial retries, GitHub, encrypted profile and local image restore',
     )
   } catch (e) {
     console.error(

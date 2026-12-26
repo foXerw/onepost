@@ -42,6 +42,7 @@ export function settings(options) {
     assert(/^[a-z0-9_/-]{1,110}$/i.test(folder), '仓库目录仅限英文字母、数字、下划线、短横线和斜杠')
     return { kind, repo, dir: folder, base: base ? endpoint(base).replace(/\/+$/, '') : '' }
   }
+  // Keep PicMoor's original provider ID for existing encrypted profiles.
   assert(['imgbed', 'custom'].includes(kind), '请选择图床')
   const url = endpoint(base)
   if (kind === 'imgbed') return { kind, base: url.replace(/\/+$/, '') }
@@ -107,7 +108,7 @@ export async function postImage(config, secret, item) {
       assert(!publicBase.includes(secret), '请不要把密钥写入图床公开地址')
       assert(
         Array.isArray(json.allowedTypes) && Number.isInteger(json.maxSizeMB) && json.maxSizeMB > 0,
-        '图床接口不兼容，请升级 imgbed',
+        '图床接口不兼容，请升级 PicMoor',
       )
       return {
         publicBase,

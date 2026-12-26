@@ -19,9 +19,9 @@ OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里�
 
 ## 可选的 GitHub App 共享登录
 
-按[自托管教程](https://github.com/foXerw/imgbed/blob/main/auth/README.md)部署后，LifeFolio、OnePost 和 ImgBed 可在同一浏览器共享一次 GitHub 登录。打开 GitHub 连接窗口，点击「GitHub 登录与授权」，在账号中心保存权限，再回到应用选择「使用此账号」。为私有同步、发布目标和图床分别勾选所需仓库。若要管理同一个图床，请同时为 ImgBed 勾选该公开仓库。本地加密口令仍需单独输入。
+按 [Cloudflare 免费额度部署教程](https://github.com/foXerw/picmoor/blob/main/auth/cloudflare/README.md)或 [Docker 自托管教程](https://github.com/foXerw/picmoor/blob/main/auth/README.md)部署后，LifeFolio、OnePost 和 PicMoor 可在同一浏览器共享一次 GitHub 登录。打开 GitHub 连接窗口，点击「GitHub 登录与授权」，在账号中心保存权限，再回到应用选择「使用此账号」。为私有同步、发布目标和图床分别勾选所需仓库。若要管理同一个图床，请同时为 PicMoor 勾选该公开仓库。本地加密口令仍需单独输入。
 
-共享服务在服务器内存中保管短期凭证并转发仓库请求，请只使用可信的部署。原有在线版和离线文件继续使用细粒度令牌，无需部署此服务。[English setup guide](https://github.com/foXerw/imgbed/blob/main/auth/README.en.md)
+共享服务代管短期凭证并转发仓库请求。Docker 版使用进程内存，Cloudflare 版将凭证加密后存入 Durable Objects。请只使用可信的部署。原有在线版和离线文件继续使用细粒度令牌，无需部署此服务。[English setup guide](https://github.com/foXerw/picmoor/blob/main/auth/README.en.md)
 
 ## 选择文章的去向
 
@@ -42,9 +42,9 @@ OnePost 是一款本地优先的 Markdown 一稿多发工具。在浏览器里�
 在发布设备上配置一次「图床」。点「发布文章」，核对本次要公开的缩略图和目标。点「一键发布」后，OnePost 自动上传所选站点实际用到的配图，把正式链接写回 Markdown，再同步更新后的原稿。只发纯文字摘要时，正文截图仍然保密。
 
 - **没有服务器**可以使用自己已初始化的 GitHub 公开仓库，支持自定义目录和访问前缀。
-- **已有图床**可以连接 [imgbed](https://github.com/foXerw/imgbed) 或支持 multipart 表单与 JSON 返回值的 HTTPS 上传接口。
+- **已有图床**可以连接 [PicMoor](https://github.com/foXerw/picmoor) 或支持 multipart 表单与 JSON 返回值的 HTTPS 上传接口。
 
-**查看配图引用**。使用 GitHub 图床或新版自建 imgbed，在「图床」面板打开管理后台。发布后可以从图片查到文章，也可以从文章查看全部配图。换图后重新发布会更新引用，托管文章撤回后会解除对应记录。轻量模式的引用索引公开，私有目标只登记编号和图片路径。[打开 ImgBed](https://foxerw.github.io/imgbed/) · [登记规则和隐私范围](docs/IMAGES.md#查看哪些文章用了这张图)
+**查看配图引用**。使用 GitHub 图床或新版自建 PicMoor，在「图床」面板打开管理后台。发布后可以从图片查到文章，也可以从文章查看全部配图。换图后重新发布会更新引用，托管文章撤回后会解除对应记录。轻量模式的引用索引公开，私有目标只登记编号和图片路径。[打开 PicMoor](https://foxerw.github.io/picmoor/) · [登记规则和隐私范围](docs/IMAGES.md#查看哪些文章用了这张图)
 
 图片公开范围独立于文章。即使选择私有站点，传到公开图床的图片也能被访问。未启用同步时，请在离开前保存草稿 ZIP。[配置方法与隐私说明](docs/IMAGES.md)
 
